@@ -157,7 +157,7 @@ object GroupBody {
         PROFILE, RECEIPT -> !hub
         SHARED, MEMBER_PHOTO -> hub
         // The relayed ops (v0.1.3) carry their own op byte and travel on the radio chain only.
-        GroupEnvelope.OP, GroupBoxKey.OP -> !hub
+        GroupEnvelope.OP, GroupBoxKey.OP, GroupRelayedControl.ASK, GroupRelayedControl.LEAVE -> !hub
         else -> false
     }
 }
@@ -684,7 +684,51 @@ class GroupMember(
     fun signerOf(identity: ByteArray): ByteArray? = signers[identity.toList()]?.copyOf()
 
     /** "Send me epoch N's key and list again", for the admin whose key this phone is waiting on. */
-    fun ask(): Pair<ByteArray, ByteArray>? = pendings.values.firstOrNull()?.let { it.from.copyOf() to GroupControl.Ask(group, it.key.epoch).encode() }
+    fun ask(): Pair<ByteArray, ByteArray>? = (pendings.values.firstOrNull { it.key.epoch > epoch } ?: pendings.values.firstOrNull())
+        ?.let { it.from.copyOf() to GroupControl.Ask(group, it.key.epoch).encode() }
+
+    /** An envelope-derived next key can ask its issuer on the held radio chain, even while ordinary sends pause. */
+    val canRelayAsk: Boolean get() {
+        val p = pendings.values.firstOrNull { it.key.epoch > epoch } ?: return false
+        return (state == State.ACTIVE || state == State.CONFLICT) && writer != null && p.byEnvelope &&
+            p.key.epoch == epoch + 1 && roster?.isAdmin(p.from) == true
+    }
+
+    fun relayAsk(now: Long): Sealed? {
+        expire(now)
+        if (!canRelayAsk) return null
+        val p = pendings.values.first { it.key.epoch > epoch }
+        return sealRelayed(GroupRelayedControl.Ask(roster!!.indexOf(p.from), p.key.epoch))
+    }
+
+    /** Called after message() authenticated the requester, carrying epoch and named admin. No resealing. */
+    fun answerRelayedAsk(from: ByteArray, requested: Long, now: Long): Outgoing? {
+        expire(now)
+        val i = issued ?: return null
+        val list = roster ?: return null
+        if (gone || !list.isAdmin(me) || requested != i.key.epoch || i.key.epoch != epoch || list.member(from) == null) return null
+        val envelope = i.envelopes.singleOrNull { it.recipient.contentEquals(from) } ?: return null
+        if (!i.asked.add(from.toList())) return null
+        return Outgoing(emptyMap(), i.packets, emptyMap(), listOf(envelope.sealed))
+    }
+
+    /** No private contact is available: name one capable admin, or the other person of a group of two (G4). */
+    fun relayLeave(): Sealed? {
+        if ((state != State.ACTIVE && state != State.CONFLICT) || writer == null) return null
+        val list = roster ?: return null
+        val others = list.members.filterNot { it.identity.contentEquals(me) }
+        val to = others.firstOrNull { it.admin && boxKeyOf(it.identity) != null }
+            ?: others.singleOrNull()?.takeIf { boxKeyOf(it.identity) != null } ?: return null
+        val sealed = sealRelayed(GroupRelayedControl.Leave(list.indexOf(to.identity), epoch))
+        removed(State.LEFT)
+        return sealed
+    }
+
+    private fun sealRelayed(control: GroupRelayedControl): Sealed {
+        val w = checkNotNull(writer)
+        val seq = w.next
+        return Sealed(w.seal(control.encode()), epoch, seq, false)
+    }
 
     /** The admin this phone is waiting on, if a newer key waits for its list. */
     fun waitingOn(): ByteArray? = pendings.values.firstOrNull { it.key.epoch > epoch }?.from?.copyOf()
@@ -972,6 +1016,20 @@ class GroupMember(
             if (GroupBody.allowed(op, hub)) openEnvelope(id.toByteArray(), body, ep, now)
             return emptyList()
         }
+        if (op == GroupRelayedControl.ASK || op == GroupRelayedControl.LEAVE) {
+            if (!GroupBody.allowed(op, hub)) return emptyList()
+            val control = GroupRelayedControl.decode(body) ?: return emptyList()
+            // The index belongs to the authenticated CARRYING epoch, not necessarily the newest list held here.
+            val list = when (ep) { epoch -> roster; oldEpoch -> previous; else -> null } ?: return emptyList()
+            val named = list.members.getOrNull(control.adminIndex) ?: return emptyList()
+            if (!named.identity.contentEquals(me)) return emptyList()
+            when (control) {
+                is GroupRelayedControl.Ask -> if (!named.admin || control.epoch != ep + 1) return emptyList()
+                is GroupRelayedControl.Leave -> if ((!named.admin && list.members.size != 2) || control.epoch != ep) return emptyList()
+            }
+            // Control traffic never becomes a chat event or earns a receipt.
+            return listOf(Message(id.toByteArray(), body.copyOfRange(1, body.size), old, op, hub, ep, seq))
+        }
         if (op == GroupBody.ROSTER || op !in GroupBody.MESSAGE..GroupBody.LAST) return emptyList()
         // An op on a chain it does not belong to is a modified client's, never read (review G9-12).
         if (!GroupBody.allowed(op, hub)) return emptyList()
@@ -1157,11 +1215,19 @@ class GroupMember(
         state = to
     }
 
+    /** Pending secrets still need durable idle retirement after the automatic Ask has been sent. */
+    val pendingExpiry: Long? get() = (pendings.values + early).minOfOrNull { it.at + KEEP_MS + 1 }
+
+    fun expirePending(now: Long): Boolean {
+        val waiting = pendings.values.removeAll { (now - it.at > KEEP_MS).also { old -> if (old) it.key.wipe() } }
+        val ahead = early.removeAll { (now - it.at > KEEP_MS).also { old -> if (old) it.key.wipe() } }
+        return waiting || ahead
+    }
+
     private fun expire(now: Long) {
         expireBoxKeys(now)
         if ((oldReaders.isNotEmpty() || oldHubReaders.isNotEmpty()) && now > oldUntil) { oldReaders.clear(); oldHubReaders.clear() }
-        pendings.values.removeAll { (now - it.at > KEEP_MS).also { old -> if (old) it.key.wipe() } }
-        early.removeAll { (now - it.at > KEEP_MS).also { old -> if (old) it.key.wipe() } }
+        expirePending(now)
         expireIssued(now)
     }
 

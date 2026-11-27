@@ -280,9 +280,17 @@ class GroupPost(
         }
         val o = open(control.group) ?: return true
         val (taken, resend) = o.member.receiveControl(fromIdentity, control, now)
+        controlResult(o, fromIdentity, control, taken, resend, now)
+        return finish(o, now)
+    }
+
+    private fun controlResult(o: Open, fromIdentity: ByteArray, control: GroupControl, taken: Boolean,
+                              resend: GroupMember.Outgoing?, now: Long) {
+        val from = account(fromIdentity)
         if (taken && resend != null) {
             for ((id, k) in resend.keys) o.private += account(id.toByteArray()) to Body.Group(GroupControl.KEY, k)
             for (p in resend.rosterPackets) o.packets += Packet(o.group, GroupMember.Sealed(p, o.member.epoch, -1, false), false, op = GroupBody.ROSTER)
+            for (p in resend.envelopes) o.packets += Packet(o.group, p, false, op = GroupEnvelope.OP, retryEnvelope = true)
         }
         // Someone this phone invited said Join, or a member left: as an admin, the next epoch goes soon, with every
         // join and leaving that came meanwhile (one epoch for many: each costs a key per member and the list).
@@ -294,7 +302,6 @@ class GroupPost(
             o.member.end()
             o.events += Event.Ended(o.group, from)
         }
-        return finish(o, now)
     }
 
     /**
@@ -452,6 +459,17 @@ class GroupPost(
             // A piece that is not a whole group-cut piece never reaches the photo table (review G9-3).
             GroupBody.MEMBER_PHOTO -> if (m.hub && PictureWire.decodeGroup(m.body) != null) o.events += Event.Photo(o.group, sender, false, m.body)
             GroupBody.GROUP_PHOTO -> if (list?.isAdmin(m.sender) == true && PictureWire.decodeGroup(m.body) != null) o.events += Event.Photo(o.group, sender, true, m.body)
+            GroupRelayedControl.ASK -> {
+                val control = GroupRelayedControl.decode(byteArrayOf(m.op.toByte()) + m.body) as? GroupRelayedControl.Ask ?: return
+                val out = o.member.answerRelayedAsk(m.sender, control.epoch, now) ?: return
+                controlResult(o, m.sender, GroupControl.Ask(o.group, control.epoch), true, out, now)
+            }
+            GroupRelayedControl.LEAVE -> {
+                val relayed = GroupRelayedControl.decode(byteArrayOf(m.op.toByte()) + m.body) as? GroupRelayedControl.Leave ?: return
+                val control = GroupControl.Leave(o.group, relayed.epoch)
+                val (taken, out) = o.member.receiveControl(m.sender, control, now)
+                controlResult(o, m.sender, control, taken, out, now)
+            }
         }
     }
 
@@ -508,6 +526,7 @@ class GroupPost(
             val o = open(g) ?: continue
             val m = o.member
             var work = m.expireIssued(now)
+            if (m.expirePending(now)) work = true
             if (m.expireBoxKeys(now)) work = true
             val due = o.adminDue
             if (due != null && due <= now && isAdmin(o) && m.waitingOn() == null && (m.roster == null || m.canSend)) {
@@ -539,8 +558,7 @@ class GroupPost(
             // A list that has not come after a while: ask its admin once to send it again (review C4).
             val waiting = m.waiting()
             if (waiting != null && now - waiting.first >= ASK_AFTER_MS && o.askedEpoch != waiting.second) {
-                m.ask()?.let { (to, body) -> o.private += account(to) to Body.Group(GroupControl.ASK, body) }
-                o.askedEpoch = waiting.second; work = true
+                if (requestAgain(o, now)) { o.askedEpoch = waiting.second; work = true }
             }
             val r = o.receiptDue
             if (r != null && r <= now && m.canSend) {
@@ -602,7 +620,12 @@ class GroupPost(
     /** When [tick] has work next; null when nothing waits. */
     fun nextDue(): Long? = store.groups().mapNotNull { g ->
         val o = open(g) ?: return@mapNotNull null
-        listOfNotNull(o.receiptDue, o.profileDue, o.adminDue, o.member.boxKeyExpiry, o.member.issuedExpiry, o.member.envelopeRetryDue).minOrNull()
+        val waiting = o.member.waiting()
+        val to = o.member.waitingOn()
+        val askDue = if (waiting != null && o.askedEpoch != waiting.second && to != null &&
+            (store.identityOf(account(to)) != null || o.member.canRelayAsk)) waiting.first + ASK_AFTER_MS else null
+        listOfNotNull(o.receiptDue, o.profileDue, o.adminDue, o.member.boxKeyExpiry, o.member.issuedExpiry,
+            o.member.envelopeRetryDue, o.member.pendingExpiry, askDue).minOrNull()
     }.minOrNull()
 
     /** This phone's name or picture changed: every group gets the new profile soon. */
@@ -651,9 +674,19 @@ class GroupPost(
     /** "Ask Kofi again": the admin whose key waits for its list is asked to send them again. */
     fun askAgain(group: ByteArray, now: Long): Boolean {
         val o = open(group) ?: return false
-        val (to, body) = o.member.ask() ?: return false
-        o.private += account(to) to Body.Group(GroupControl.ASK, body)
+        if (!requestAgain(o, now)) return false
         return commit(o, now)
+    }
+
+    private fun requestAgain(o: Open, now: Long): Boolean {
+        o.member.expirePending(now)
+        val (to, body) = o.member.ask() ?: return false
+        if (store.identityOf(account(to)) != null) o.private += account(to) to Body.Group(GroupControl.ASK, body)
+        else {
+            val sealed = o.member.relayAsk(now) ?: return false
+            o.packets += Packet(o.group, sealed, false, op = GroupRelayedControl.ASK)
+        }
+        return true
     }
 
     /**
@@ -684,8 +717,15 @@ class GroupPost(
             for (p in out.rosterPackets) o.packets += Packet(o.group, GroupMember.Sealed(p, list.let { o.epochBefore + 1 }, -1, false), false, op = GroupBody.ROSTER)
             return finish(o, now)
         }
-        // The notice goes privately, so to an admin this phone has a contact for (an admin it does not know cannot be told).
-        o.member.leave { store.identityOf(account(it)) != null }?.let { (to, body) -> o.private += account(to) to Body.Group(GroupControl.LEAVE, body) }
+        val privateTarget = otherAdmins.any { store.identityOf(account(it.identity)) != null } ||
+            (rest.size == 1 && store.identityOf(account(rest.single().identity)) != null)
+        if (privateTarget) {
+            o.member.leave { store.identityOf(account(it)) != null }?.let { (to, body) -> o.private += account(to) to Body.Group(GroupControl.LEAVE, body) }
+        } else {
+            val sealed = o.member.relayLeave()
+            if (sealed != null) o.packets += Packet(o.group, sealed, false, op = GroupRelayedControl.LEAVE)
+            else o.member.leave { false } // No capable target: retain the existing local-leave behavior.
+        }
         return finish(o, now)
     }
 

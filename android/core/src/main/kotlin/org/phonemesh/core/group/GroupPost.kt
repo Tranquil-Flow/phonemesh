@@ -528,6 +528,16 @@ class GroupPost(
             var work = m.expireIssued(now)
             if (m.expirePending(now)) work = true
             if (m.expireBoxKeys(now)) work = true
+            if (m.expireDeparture(now)) work = true
+            // The last admin that handed the group over airs its lost envelopes and list again (card 3): the same
+            // bytes, a bounded number of times, from what it kept without any secret.
+            if (m.gone) {
+                val again = m.dueDepartureRetries(now)
+                if (again.isNotEmpty()) {
+                    for (r in again) o.packets += Packet(o.group, r.sealed, false, op = r.op, retryEnvelope = r.op == GroupEnvelope.OP)
+                    work = true
+                }
+            }
             val due = o.adminDue
             if (due != null && due <= now && isAdmin(o) && m.waitingOn() == null && (m.roster == null || m.canSend)) {
                 // Whatever an admin's epoch runs into, the batch is done afterwards: a bad joiner must not make this repeat
@@ -595,13 +605,6 @@ class GroupPost(
         return ok
     }
 
-    /**
-     * Whether every member of [next] is a contact of this phone: the rule for a path that seals no envelope (a
-     * leaving admin), so a member it has no private session for is not reachable there.
-     */
-    private fun allContacts(next: GroupRoster): Boolean =
-        next.members.none { !it.identity.contentEquals(me) && store.identityOf(account(it.identity)) == null }
-
     /** Whether a joiner sent a signing key and everyone has a route: contacts for joiners, either path for members. */
     private fun joinersReachable(o: Open): Boolean {
         val list = o.member.roster
@@ -624,7 +627,7 @@ class GroupPost(
         val to = o.member.waitingOn()
         val askDue = if (waiting != null && o.askedEpoch != waiting.second && to != null &&
             (store.identityOf(account(to)) != null || o.member.canRelayAsk)) waiting.first + ASK_AFTER_MS else null
-        listOfNotNull(o.receiptDue, o.profileDue, o.adminDue, o.member.boxKeyExpiry, o.member.issuedExpiry,
+        listOfNotNull(o.receiptDue, o.profileDue, o.adminDue, o.member.boxKeyExpiry, o.member.issuedExpiry, o.member.departureRetryDue,
             o.member.envelopeRetryDue, o.member.pendingExpiry, askDue).minOrNull()
     }.minOrNull()
 
@@ -709,11 +712,16 @@ class GroupPost(
             if (!o.member.canSend) return false
             val next = GroupRoster(list.name, list.colour, rest.map { if (it === chosen) GroupRoster.Member(it.identity, true, it.signer) else it },
                 list.avatar, list.recentForNew)
-            // The keys go privately: a member this phone has no way to reach would never get one (review G9-7).
-            // A leaving admin seals no envelope (G3f), so here a contact is the only way to reach a member.
-            if (!allContacts(next)) return false
-            val out = try { o.member.newEpoch(next, now, random, leaving = true) } catch (_: IllegalArgumentException) { return false }
+            // Each member gets the key the way any change reaches it (card 3): a contact over the private session, a
+            // member that announced a box key on the list held in an envelope on this phone's chain of that list, which
+            // every member reads. A member with neither would never get one (review G9-7): then nothing starts.
+            val plan = o.member.reachPlan(next) { store.identityOf(account(it)) != null }
+            if (!plan.canStart) return false
+            val byEnvelope = plan.choices.filter { plan.pathOf(it) == GroupReach.Path.ENVELOPE }
+            val out = try { o.member.newEpoch(next, now, random, leaving = true, envelopeFor = byEnvelope) } catch (_: IllegalArgumentException) { return false }
             for ((id, k) in out.keys) o.private += account(id.toByteArray()) to Body.Group(GroupControl.KEY, k)
+            // The envelopes go first: a member reads the list only with the key one of them gives it.
+            for (e in out.envelopes) o.packets += Packet(o.group, e, false, op = GroupEnvelope.OP)
             for (p in out.rosterPackets) o.packets += Packet(o.group, GroupMember.Sealed(p, list.let { o.epochBefore + 1 }, -1, false), false, op = GroupBody.ROSTER)
             return finish(o, now)
         }

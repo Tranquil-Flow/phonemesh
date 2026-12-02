@@ -565,6 +565,36 @@ class GroupMember(
         return due
     }
 
+    /**
+     * The packets the last admin that handed the group over airs again now (card 3): its envelopes and the new list,
+     * the same bytes as before, at [RETRY_FIRST_MS] and [RETRY_LAST_MS] after it left and never more than
+     * [MAX_RETRIES] times. It reads nothing any more, so it cannot hear that they arrived; after the last airing,
+     * or once [KEEP_MS] has passed, it keeps nothing. The counters move: the caller saves the state with the packets.
+     */
+    fun dueDepartureRetries(now: Long): List<Retry> {
+        expireDeparture(now)
+        val d = departure ?: return emptyList()
+        val due = d.at + if (d.airings == 0) RETRY_FIRST_MS else RETRY_LAST_MS
+        if (now < due) return emptyList()
+        // A late wake collapses missed slots to one airing, as the admin's own retries do.
+        d.airings = if (now >= d.at + RETRY_LAST_MS) MAX_RETRIES else d.airings + 1
+        val out = d.envelopes.map { Retry(it, GroupEnvelope.OP) } +
+            d.packets.map { Retry(Sealed(it, epoch + 1, -1, false), GroupBody.ROSTER) }
+        if (d.airings >= MAX_RETRIES) departure = null
+        return out
+    }
+
+    /** When the last admin that left airs its envelopes again next (null when it keeps none). */
+    val departureRetryDue: Long? get() = departure?.let { it.at + if (it.airings == 0) RETRY_FIRST_MS else RETRY_LAST_MS }
+
+    /** Drops the kept departure after [KEEP_MS]; true when it went, so the caller saves. */
+    fun expireDeparture(now: Long): Boolean {
+        val d = departure ?: return false
+        if (now - d.at <= KEEP_MS) return false
+        departure = null
+        return true
+    }
+
     /** Only a key authenticated in the issued epoch or later proves that member took it. */
     private fun stillWaiting(k: KeptEnvelope, i: Issued): Boolean =
         boxKeyOf(k.recipient) != null && boxKeys.epochOf(k.recipient) < i.key.epoch
@@ -657,6 +687,16 @@ class GroupMember(
         val envelopes = ArrayList<KeptEnvelope>()
     }
     private var issued: Issued? = null
+
+    /**
+     * What the last admin keeps after handing the group over and leaving (card 3; relayed group control design,
+     * "Handing over to a member who is not a contact"): the envelopes it sealed on its own radio chain of the epoch
+     * it held and the new list's packets, exactly as they were made, and how often they were aired again. It holds
+     * no secret: no key, no chain, no box key, only the bytes that already went on air. An envelope or list that was
+     * lost is aired again as the very same packet, at most [MAX_RETRIES] times, then all of it goes.
+     */
+    private class Departure(val envelopes: List<Sealed>, val packets: List<ByteArray>, val at: Long, var airings: Int = 0)
+    private var departure: Departure? = null
 
     /** Whether [send] works now: an active member with no newer key waiting for its list. */
     val canSend: Boolean get() = state == State.ACTIVE && writer != null && pendings.values.none { it.key.epoch > epoch }
@@ -785,9 +825,8 @@ class GroupMember(
             .associate { it.identity.toList() to GroupControl.Removed(group, nextEpoch).encode() }
         // The envelopes: sealed on this phone's radio chain of the epoch held, before the new epoch is taken, so the
         // member that holds this epoch reads them on the chain it already reads. Each has its own ephemeral key, so
-        // each AES key and nonce is used once. The admin that hands the group over and leaves takes no epoch, so it
-        // seals no envelope.
-        require(!leaving || envelopeFor.isEmpty()) { "an admin that leaves reaches no member by an envelope" }
+        // each AES key and nonce is used once. The last admin handing the group over seals them the same way: the
+        // chain it held is still the one every member reads, and it takes no epoch of its own.
         val envelopes = ArrayList<Sealed>()
         val envelopeBoxes = ArrayList<ByteArray>()
         for (id in envelopeFor) {
@@ -807,6 +846,9 @@ class GroupMember(
             val w = GroupWriter(group, nextEpoch, me, GroupCipher.chain0(group, nextEpoch, secret, me), sign = sign)
             packets = parts.map { w.seal(it) }
             removed(State.LEFT)
+            // What it sent by envelope is kept as bytes only, to be aired again if it was lost; the secret, the
+            // chains and the writer are gone with the epoch it left.
+            if (envelopes.isNotEmpty()) departure = Departure(envelopes.toList(), packets.map { it.copyOf() }, now)
         } else {
             commit(nextEpoch, next, nextDigest, secret.copyOf(), now, null)
             packets = parts.map { writer!!.seal(it) }
@@ -1300,6 +1342,14 @@ class GroupMember(
                 u8(if (k.sealed.hub) 1 else 0)
                 u8(k.airings)
             }
+            // The last admin that handed over and left (card 3): the bytes it may air again, never a secret. Only a
+            // phone out of the group writes it, after everything above, so every other save is unchanged.
+            val d = departure
+            if (d != null && gone) {
+                u64(d.at); u8(d.airings)
+                u8(d.envelopes.size); for (e in d.envelopes) { blob(e.packet); u32(e.seq) }
+                u8(d.packets.size); for (pk in d.packets) blob(pk)
+            }
         }
         return o.toByteArray()
     }
@@ -1466,6 +1516,27 @@ class GroupMember(
                         require(ep >= 1 && ep == m.oldEpoch && ep + 1 == holder!!.key.epoch)
                         require(seq < 0xFFFF_FFFFL)
                         holder!!.envelopes += KeptEnvelope(recipient, boxKey, Sealed(packet, ep, seq, false), airings)
+                    }
+                    // A departure (card 3): only on a phone out of the group, which holds no writer and no epoch copy.
+                    if (b.hasRemaining() && m.gone) {
+                        require(m.writer == null && m.hubWriter == null && m.issued == null && kept == 0)
+                        val at = b.long
+                        val airings = u8()
+                        require(airings < MAX_RETRIES)
+                        val count = u8()
+                        require(count in 1 until GroupRoster.MAX_MEMBERS)
+                        val positions = HashSet<Long>()
+                        val envelopes = List(count) {
+                            val packet = blob(WireV2.MAX_PACKET)
+                            val seq = u32()
+                            require(packet.size == WireV2.PLAIN_HEADER + GroupEnvelope.SIZE + GroupCipher.SIGNATURE + Aead.TAG)
+                            require(GroupCipher.codeOf(packet) != null && seq < 0xFFFF_FFFFL && positions.add(seq))
+                            Sealed(packet, m.epoch, seq, false)
+                        }
+                        val parts = u8()
+                        require(parts in 1..GroupKey.MAX_PARTS)
+                        val packets = List(parts) { blob(WireV2.MAX_PACKET).also { require(GroupCipher.codeOf(it) != null) } }
+                        m.departure = Departure(envelopes, packets, at, airings)
                     }
                 }
             } else if (m.roster != null && m.previous?.member(me) == null) m.joinedAt = m.epoch

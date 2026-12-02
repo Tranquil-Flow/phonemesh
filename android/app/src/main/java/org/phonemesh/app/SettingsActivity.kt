@@ -212,13 +212,25 @@ class SettingsActivity : ScreenActivity() {
             minHeight = Ui.dp(this@SettingsActivity, 64)
             isChecked = core.settings.hubRoaming
             // AppCore decides and explains a refusal with a note; the switch then shows the choice it kept.
-            setOnCheckedChangeListener { _, on -> if (!rendering) { core.setHubRoaming(on); renderListening() } }
+            setOnCheckedChangeListener { _, on -> if (!rendering) setListening(on) }
         }
         box.addView(listeningSwitch, spaced())
         box.addView(Ui.text(this, getString(R.string.hub_roaming_hint), palette.muted))
         listeningState = Ui.text(this, "", palette.text, bold = true).apply { tag = "listening_state" }
         box.addView(listeningState, spaced())
         return box
+    }
+
+    /**
+     * Owner decision of 21 Nov: on Android 13+ turning listening on also asks for the notification permission when it is
+     * missing, with its own request, so Alerts stay off. A refusal keeps listening on; the line then says it runs without one.
+     */
+    private fun setListening(on: Boolean) {
+        core.setHubRoaming(on)
+        if (on && core.settings.hubRoaming && core.access.alertPermissionMissing()) {
+            askListeningPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        renderListening()
     }
 
     private fun renderListening() {
@@ -466,17 +478,23 @@ class SettingsActivity : ScreenActivity() {
     // Test hook
     internal val licencesDialogForTest: AlertDialog? get() = licencesDialog?.takeIf { it.isShowing }
 
-    /** Asks Android for one permission; tests replace it so no system dialog opens. */
+    /** Asks Android for one permission for Alerts; tests replace it so no system dialog opens. */
     internal var askPermission: (String) -> Unit = { requestPermissions(arrayOf(it), REQUEST_ALERTS) }
+
+    /** The same for Keep listening, with its own request, so its answer never stands for the Alerts opt-in. */
+    internal var askListeningPermission: (String) -> Unit = { requestPermissions(arrayOf(it), REQUEST_LISTENING) }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         // A refusal keeps the wish; the blocked line then says so and leads to Android's settings.
-        if (requestCode == REQUEST_ALERTS) render()
+        // Allowed by either request: a running listening service posts its notification again so Android shows it, as when
+        // a screen opens. Neither answer changes the other switch.
+        if (requestCode == REQUEST_ALERTS || requestCode == REQUEST_LISTENING) { core.resumeRoaming(); render() }
     }
 
     companion object {
-        private const val REQUEST_ALERTS = 31
+        internal const val REQUEST_ALERTS = 31
+        internal const val REQUEST_LISTENING = 32
 
         /** Android's notification settings for this app, where blocked alerts are allowed again. */
         fun alertSettings(context: Context): Intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)

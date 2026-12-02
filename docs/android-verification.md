@@ -2,8 +2,10 @@
 
 ## v0.1.3 card 3: handover to a non-contact and the listening permission, 2026-12-02 — built, verifier runs pending
 
-**Builder record only; nothing here was compiled or run by the builder.** Under the card's verifier-only placement
-the ordinary verifier owns every Gradle and emulator run. The builder ran only the lightweight static stage.
+**Builder record only.** Under the card's verifier-only placement the ordinary verifier owns every Gradle and emulator
+run; nothing here was built by Gradle or run on an emulator by the builder. As development evidence only, the builder
+compiled the core module and its tests outside Gradle (the cached Kotlin 2.2.10 compiler, JDK 17) and ran them with
+JUnit 4.13.2: see "Builder development evidence" below. The app and its tests were checked by reading only.
 
 - Preserved series: base `7f425872`, first commit `6b009a11` (four WIP blobs), second `16ea6f74` (version 0.1.3 /
   code 4), third `330a67bb` (`Ask/Leave card-3:`, the inherited `GroupRelayedPostTest.kt` delta, SHA-256 `0d9b983b…`),
@@ -24,6 +26,17 @@ the ordinary verifier owns every Gradle and emulator run. The builder ran only t
 | `card3.sh core` (full core; handover selectors RED on the starting code, GREEN now) | verifier | Pending |
 | `card3.sh app` (app unit tests incl. `StringsFileTest`, APK permissions, emulator selectors) | verifier | Pending |
 | Crypto reviews (cards 3b–3d) | two reviewers | Not started |
+
+Builder development evidence (not acceptance; host JVM outside Gradle, 2026-12-02, final tree unless stated):
+
+- Full core suite: 99 test classes, 987 tests, 0 failures.
+- `GroupHandoverTest` against the core main of the third commit `330a67bb`: all 6 tests fail by `AssertionError`.
+- Early tree restored from `docs/verification/card3-step2/inputs.tar`: its core is identical to the third commit's;
+  the three Ask/Leave classes pass (61 tests).
+- The 22 frozen mutants on the final tree's core (whole test folder compiled each time): each one makes its own
+  intended test method fail with an assertion (21 `AssertionError`, 1 `ArrayComparisonFailure`); none survives.
+- One `card3.sh step2` run inside the builder sandbox ended with Gradle running 0 of 61 tests (rc 1); the sandbox
+  blocks all networking, and the same tests pass outside Gradle (above), so this is not counted either way.
 
 ## v0.1.3 G3j relayed Ask/Leave body codec, 2026-11-18 — locally qualified, not live integration
 

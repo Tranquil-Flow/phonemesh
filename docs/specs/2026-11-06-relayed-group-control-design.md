@@ -367,13 +367,16 @@ receivers' rule for a list from an admin who leaves with it (`rosterPart`) is un
   on an active member, with an epoch copy or kept envelopes, or with malformed packets.
 - **Words.** The leave dialog says the next admin need not be a contact; after a handover the chat notes "The group
   goes to …" while the copy may still be on air; a refused handover shows "Cannot hand over now. Try again later."
-  (French alongside; both within `CopyRules`). The illustrated help scene and screenshot states await owner mockup
-  review.
+  (French alongside; both within `CopyRules`). The note appears only when leaving really hands the group over
+  (`GroupPost.handsOver`, the same rule `leave` follows): in a group of two the dialog still names the other person,
+  but their group ends (G4), so no note says it goes to them. The illustrated help scene and the screenshot states of
+  the refusal dialog and the note await owner mockup review; the existing last-admin leave capture
+  (`V012ReleaseScreensTest`, `08-last-admin-leave`) already shows the new hint line.
 
 Tests (`GroupHandoverTest`, core, written to compile against the starting code so they can be run there and seen to
 fail by assertion): a genuinely non-contact successor (Yaw is Kofi's contact, never Ama's); exactly one successor;
 no secret in the departed save; no partial save on a refused commit; loss, restart and expiry; identical bytes at most
-twice. `GroupVersionCompatTest` runs the frozen v0.1.2 group core (`10492845`, a test-only copy) against this one:
+twice. `GroupHandsOverTest` (core) covers when leaving is a handover. `GroupVersionCompatTest` runs the frozen v0.1.2 group core (`10492845`, a test-only copy) against this one:
 v0.1.3 ops 8-11 are dropped there without events or receipts; a v0.1.3 phone refuses malformed or unsupported older
 traffic and still reads valid older traffic. `GroupHandoverJourneyTest` (emulator) runs the journey with Kofi on the
 app's own storage. Status of each run: `docs/android-verification.md`.

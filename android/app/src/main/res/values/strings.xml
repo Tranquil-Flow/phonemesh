@@ -620,6 +620,9 @@
     <string name="group_leave_q">Leave this group?</string>
     <string name="group_leave_note">Messages already sent may still arrive.</string>
     <string name="group_last_admin">Choose who becomes admin:</string>
+    <string name="group_handover_hint">They need not be your contact.</string>
+    <string name="group_handover_waiting">The group goes to %1$s.</string>
+    <string name="group_handover_failed">Cannot hand over now. Try again later.</string>
     <string name="group_change_wait">Group change on its way. Sending paused.</string>
     <string name="group_ask_again">Ask %1$s again</string>
     <string name="group_conflict">Two admins changed the group at once.</string>

@@ -780,8 +780,13 @@ class AppCore private constructor(
     fun makeGroupAdmin(chatId: Long, account: String): Boolean = groupBytes(chatId)?.let { g -> groupAction { groups.makeAdmin(g, AppMailStore.idOf(account), it) } } ?: false
     fun fixGroup(chatId: Long): Boolean = groupBytes(chatId)?.let { g -> groupAction { groups.fix(g, it) } } ?: false
     fun askGroupAgain(chatId: Long): Boolean = groupBytes(chatId)?.let { g -> groupAction { groups.askAgain(g, it) } } ?: false
-    fun leaveGroup(chatId: Long, nextAdmin: String?): Boolean =
-        groupBytes(chatId)?.let { g -> groupAction { groups.leave(g, nextAdmin?.let { a -> AppMailStore.idOf(a) }, it) } } ?: false
+    fun leaveGroup(chatId: Long, nextAdmin: String?): Boolean {
+        val g = groupBytes(chatId) ?: return false
+        val left = groupAction { groups.leave(g, nextAdmin?.let { a -> AppMailStore.idOf(a) }, it) }
+        // A handover (card 3): the chat says who the group goes to while the key is still on its way to them.
+        if (left && nextAdmin != null) { history.addNote(chatId, GroupNotes.handedOver(nextAdmin), System.currentTimeMillis()); changed(Change.MESSAGES) }
+        return left
+    }
 
     /** New name, colour or picture ([photo] for a group photo), or the "New members see recent messages" setting. */
     fun restyleGroup(chatId: Long, name: String, colour: Int, avatar: org.phonemesh.core.account.Avatar, photo: AvatarDraft?, recentForNew: Boolean): Boolean {
@@ -823,6 +828,7 @@ class AppCore private constructor(
             code.startsWith("left:") -> names(code.removePrefix("left:")).joinToString(" ") { text(UiText(R.string.group_left, listOf(it))) }
             code.startsWith("unreachable:") -> names(code.removePrefix("unreachable:")).joinToString(" ") { text(UiText(R.string.group_cannot_reach, listOf(it))) }
             code.startsWith("ended:") -> names(code.removePrefix("ended:")).joinToString(" ") { text(UiText(R.string.group_ended, listOf(it))) }
+            code.startsWith("handed:") -> names(code.removePrefix("handed:")).joinToString(" ") { text(UiText(R.string.group_handover_waiting, listOf(it))) }
             else -> ""
         }
     }

@@ -355,4 +355,6 @@ object GroupNotes {
     fun unreachable(accounts: List<String>) = "unreachable:" + accounts.joinToString(",")
     /** The other person of a group of two left, so it ended on this phone (G4). */
     fun ended(account: String) = "ended:$account"
+    /** The last admin handed the group to [account] and left (card 3): its envelope may still be on its way. */
+    fun handedOver(account: String) = "handed:$account"
 }

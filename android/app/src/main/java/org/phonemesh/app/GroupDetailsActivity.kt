@@ -170,6 +170,8 @@ class GroupDetailsActivity : ScreenActivity() {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad(), pad() / 2, pad(), 0) }
             box.addView(Ui.text(this, getString(R.string.group_leave_note), palette.muted))
             box.addView(Ui.text(this, getString(R.string.group_last_admin), palette.text, bold = true))
+            // Card 3: the next admin may be someone this phone has never added; the key reaches them by envelope.
+            box.addView(Ui.text(this, getString(R.string.group_handover_hint), palette.muted))
             val group2 = android.widget.RadioGroup(this).apply { tag = "group_heirs" }
             heirs.forEachIndexed { i, h ->
                 group2.addView(android.widget.RadioButton(this).apply {
@@ -181,12 +183,22 @@ class GroupDetailsActivity : ScreenActivity() {
             box.addView(group2)
             builder.setView(box).setPositiveButton(R.string.group_leave) { _, _ ->
                 val chosen = (0 until group2.childCount).map { group2.getChildAt(it) as android.widget.RadioButton }.indexOfFirst { it.isChecked }
-                if (core.leaveGroup(chatId, heirs.getOrNull(chosen)?.account)) finish()
+                if (core.leaveGroup(chatId, heirs.getOrNull(chosen)?.account)) finish() else handoverFailed()
             }
         } else {
             builder.setMessage(R.string.group_leave_note).setPositiveButton(R.string.group_leave) { _, _ -> if (core.leaveGroup(chatId, null)) finish() }
         }
         dialog = Actions.readable(builder.setNegativeButton(R.string.close, null).create()).apply { show() }
+    }
+
+    /** The handover could not start (a member has no way to get the key, or the change was not kept): nothing changed. */
+    private fun handoverFailed() {
+        dialog?.dismiss()
+        dialog = Actions.readable(AlertDialog.Builder(this).setTitle(R.string.group_leave_q)
+            .setMessage(R.string.group_handover_failed).setPositiveButton(R.string.close, null).create()).apply {
+            window?.decorView?.tag = "handover_failed"
+            show()
+        }
     }
 
     companion object {

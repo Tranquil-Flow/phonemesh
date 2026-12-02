@@ -616,6 +616,9 @@
     <string name="group_leave_q">Quitter ce groupe ?</string>
     <string name="group_leave_note">Des messages envoyés peuvent encore arriver.</string>
     <string name="group_last_admin">Choisissez le nouvel admin :</string>
+    <string name="group_handover_hint">Pas besoin d\'être votre contact.</string>
+    <string name="group_handover_waiting">Le groupe passe à %1$s.</string>
+    <string name="group_handover_failed">Transfert impossible pour l\'instant. Réessayez plus tard.</string>
     <string name="group_change_wait">Changement du groupe en route. Envoi en pause.</string>
     <string name="group_ask_again">Redemander à %1$s</string>
     <string name="group_conflict">Deux admins ont changé le groupe ensemble.</string>

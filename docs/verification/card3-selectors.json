@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "behaviours": {
+    "handover-noncontact-successor": [
+      "core:org.phonemesh.core.group.GroupHandoverTest#aLastAdminHandsOverToAMemberWhoIsNotAContact"
+    ],
+    "handover-exactly-one-successor": [
+      "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverNamesExactlyOneSuccessorAndNoOneElse"
+    ],
+    "handover-departure-holds-no-secrets": [
+      "core:org.phonemesh.core.group.GroupHandoverTest#theDepartedAdminHoldsNoGroupSecret"
+    ],
+    "handover-no-partial-saves": [
+      "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverIsSavedWholeOrNotAtAll"
+    ],
+    "handover-loss-restart-expiry": [
+      "core:org.phonemesh.core.group.GroupHandoverTest#aLostHandoverSurvivesARestartAndItsCopyExpires"
+    ],
+    "handover-identical-byte-bounded-retries": [
+      "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverIsAiredAgainAsTheSameBytesAtMostTwice"
+    ],
+    "compat-v013-dropped-by-v012-core": [
+      "core:org.phonemesh.core.group.GroupVersionCompatTest#v013RelayedPacketsAreDroppedByTheV012CoreWithoutEventsOrReceipts"
+    ],
+    "compat-v013-refuses-malformed-older": [
+      "core:org.phonemesh.core.group.GroupVersionCompatTest#aV013PhoneRefusesUnsupportedOrMalformedV012Traffic"
+    ],
+    "compat-v013-reads-valid-older": [
+      "core:org.phonemesh.core.group.GroupVersionCompatTest#aV013PhoneReadsValidV012Traffic"
+    ],
+    "permission-allow": [
+      "app:org.phonemesh.app.ListeningPermissionTest#permissionAllow"
+    ],
+    "permission-deny-listening-still-runs": [
+      "app:org.phonemesh.app.ListeningPermissionTest#permissionDenyListeningStillRuns"
+    ],
+    "permission-later-allow": [
+      "app:org.phonemesh.app.ListeningPermissionTest#permissionLaterAllow"
+    ],
+    "permission-alerts-optin-separate": [
+      "app:org.phonemesh.app.ListeningPermissionTest#permissionAlertsOptInSeparate"
+    ],
+    "journey-emulator-kofi-esi-yaw": [
+      "app:org.phonemesh.app.GroupHandoverJourneyTest#journeyKofiRemovesYawAddsRestylesAndHandsOverToNonContactEsi"
+    ],
+    "tap-one-unread-opens-group": [
+      "app:org.phonemesh.app.GroupAlertTapTest#tapOneUnreadOpensGroup"
+    ],
+    "tap-several-unread-opens-list": [
+      "app:org.phonemesh.app.GroupAlertTapTest#tapSeveralUnreadOpensList"
+    ]
+  },
+  "changed_tests": {
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupRelayedPostTest.kt": "Inherited Ask/Leave delta (commit three, patch 58a3efb2): aLegacyNonContactAdminIsNotSentAnUnusableRelayedLeave now gives Esi a real epoch chain (Ama ticks but her box key never leaves her phone), so Esi holds a list and a writer and the test reaches the legacy-admin relayed-Leave path instead of leaving without a list.",
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupEnvelopeSealTest.kt": "anAdminThatLeavesSealsNoEnvelope pinned the old rule that a leaving last admin seals no envelope, which card 3 replaces; it now checks the narrower rule that still holds: no envelope to a member without a box key, none unless asked for.",
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupPostTest.kt": "theLastAdminCannotLeaveWhileAKeyWouldHaveNoWay used a group where Esi had announced a box key, which after card 3 is a valid way; it now stops before any box key is announced, so Esi's key truly has no way, and its assertions are unchanged."
+  },
+  "review_fixes": []
+}

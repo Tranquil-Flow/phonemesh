@@ -696,6 +696,19 @@ class GroupPost(
      * This phone leaves. The last admin names [nextAdmin] (decision 72 d): one epoch makes them an admin and leaves this
      * phone out. Others tell one admin, who drops them at its next epoch. A group nobody joined yet is simply dropped.
      */
+    /**
+     * Whether [leave] with [nextAdmin] hands the group over (decision 72 d; card 3): this phone is its only admin, at least
+     * two others stay, and [nextAdmin] is one of them. In a group of two leaving ends it for the other person (G4) instead.
+     */
+    fun handsOver(group: ByteArray, nextAdmin: AccountId?): Boolean {
+        val list = open(group)?.member?.takeIf { !it.gone }?.roster ?: return false
+        return nextAdmin != null && lastAdminOf(list) && list.members.any { !it.identity.contentEquals(me) && account(it.identity) == nextAdmin }
+    }
+
+    /** This phone is the only admin of [list] and at least two others are on it: leaving must name the next admin. */
+    private fun lastAdminOf(list: GroupRoster): Boolean =
+        list.isAdmin(me) && list.members.none { it.admin && !it.identity.contentEquals(me) } && list.members.count { !it.identity.contentEquals(me) } >= 2
+
     fun leave(group: ByteArray, nextAdmin: AccountId?, now: Long): Boolean {
         val o = open(group) ?: return false
         val list = o.member.roster
@@ -706,7 +719,7 @@ class GroupPost(
         }
         val otherAdmins = list.members.filter { it.admin && !it.identity.contentEquals(me) }
         val rest = list.members.filterNot { it.identity.contentEquals(me) }
-        if (list.isAdmin(me) && otherAdmins.isEmpty() && rest.size >= 2) {
+        if (lastAdminOf(list)) {
             // The last admin names the next one and leaves in the same epoch (decision 72 d).
             val chosen = rest.firstOrNull { account(it.identity) == nextAdmin } ?: return false
             if (!o.member.canSend) return false

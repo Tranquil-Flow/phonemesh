@@ -782,9 +782,12 @@ class AppCore private constructor(
     fun askGroupAgain(chatId: Long): Boolean = groupBytes(chatId)?.let { g -> groupAction { groups.askAgain(g, it) } } ?: false
     fun leaveGroup(chatId: Long, nextAdmin: String?): Boolean {
         val g = groupBytes(chatId) ?: return false
-        val left = groupAction { groups.leave(g, nextAdmin?.let { a -> AppMailStore.idOf(a) }, it) }
+        val next = nextAdmin?.let { a -> AppMailStore.idOf(a) }
+        // Asked just before leaving: in a group of two the other person is named too, but their group ends instead (G4).
+        var handover = false
+        val left = groupAction { handover = next != null && groups.handsOver(g, next); groups.leave(g, next, it) }
         // A handover (card 3): the chat says who the group goes to while the key is still on its way to them.
-        if (left && nextAdmin != null) { history.addNote(chatId, GroupNotes.handedOver(nextAdmin), System.currentTimeMillis()); changed(Change.MESSAGES) }
+        if (left && handover && nextAdmin != null) { history.addNote(chatId, GroupNotes.handedOver(nextAdmin), System.currentTimeMillis()); changed(Change.MESSAGES) }
         return left
     }
 

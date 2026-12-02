@@ -131,6 +131,14 @@ Nothing above was re-walked on it.
 | Pack update **Demo voice** | Settings, Local hub, **Updates**, **Download** | Real screens, verifier and downloader; keys made on the phone at each start | Verified on 2026-10-26 on an earlier build (see Hub above); not re-walked on `fa49a8c` |
 | Save and restore chats | **Settings → Recovery kit → Contacts and chats** | Real | Instrumentation coverage only; no manual demo walk in this release |
 
+### v0.1.3 card 3 (2026-12-02; no demo build made)
+
+| Flow | In the demo | Status |
+| --- | --- | --- |
+| Keep listening asks for the notification permission (Android 13+) | Settings, **Keep listening**: the same screen code as the app | Instrumentation tests written (`ListeningPermissionTest`); verifier run pending; no demo walk |
+| The last admin hands a group to someone who is not a contact | Not staged: the demo people are all your contacts | **Not in the demo**; core and emulator tests written, verifier run pending |
+| The handover hint, waiting note and refusal words | Shown when you leave a group you alone run | No demo walk; screenshot states await owner mockup review |
+
 ### Instrumentation coverage, not demo walks
 
 These came from the app's own emulator tests, not from using the demo as a person would. They do not show that the demo build

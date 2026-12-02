@@ -1,6 +1,8 @@
 # Relayed group control (v0.1.3 G1): design for review
 
-Status: **construction chosen; G3a–G3i implemented with host/emulator evidence; G3j body codec host-qualified.**
+Status: **construction chosen; G3a–G3i implemented with host/emulator evidence; G3j body codec host-qualified.
+Card 3 (2026-12-02): last-admin handover to a non-contact built, not yet verified (see "Handing over to a member
+who is not a contact").**
 Bounded retries and durable box-key lifecycle are integrated. G3i passed the canonical size-gated check and sealed
 Android selection. G3j implements strict ops 10/11 bodies only; live relayed Ask/Leave remain unbuilt. Source-based design for the v0.1.3 G1 gate
 (`docs/specs/2026-11-04-v0.1.3-release-plan.md`, section G). The owner answered D1a, D2a, D3a and D5a on 2026-11-06
@@ -272,7 +274,8 @@ app's behaviour and wire traffic are unchanged.
 Built as G3h (2026-11-15, host JVM and Android emulator evidence): `GroupPost` now uses the reach plan in the
 actual epoch change. Contacts get the private key only; an existing member with an authenticated box key gets an
 op 8 envelope only. Envelopes precede the new roster in the durable outbox, on the admin's held-epoch radio chain,
-never hub-only. Joiners still need a contact; a leaving admin still seals no envelope and requires contacts.
+never hub-only. Joiners still need a contact; a leaving admin still seals no envelope and requires contacts
+(superseded by card 3: see "Handing over to a member who is not a contact").
 
 At the G3h boundary the saved extension became version 3 (G3i below appends version 4). This phone's own public/private halves, pending-envelope origin and committed
 rotation obligation survive a restart in the app's Vault-sealed live group row, never in a chat copy. Versions 1 and
@@ -335,6 +338,45 @@ run is claimed. Automatic/manual Ask, original-envelope/list response and non-co
   announced a box key), then stops. Only the named admin acts, read from the leaver's old chain while the 72-hour old
   reading lasts; the Leave epoch rules (review G9-14) apply. A leaver that has an admin as a contact still sends the
   private `Leave`, so a v0.1.2 admin hears it.
+
+### Handing over to a member who is not a contact (card 3, built 2026-12-02; verifier runs pending)
+
+The last admin's handover (decision 72 d) now reaches each member of the next list the way any change does
+(`GroupReach.plan`): a contact by the private `GroupKey`, a member that announced a box key on the list held by an
+op 8 envelope sealed to that key, and anyone with neither stops the handover before anything is saved or sent. The
+smallest change that does this reuses the existing old-chain path: `GroupMember.newEpoch(leaving = true,
+envelopeFor = …)` seals the envelopes on the leaver's own radio chain of the epoch it still holds, which every member
+reads, before it drops that chain. The new list still travels on the leaver's chain of the new epoch, and the
+receivers' rule for a list from an admin who leaves with it (`rosterPart`) is unchanged.
+
+- **Exactly one successor.** The chosen member is the only one marked admin in the next list; a missing, absent or
+  self-named successor refuses the handover with nothing saved.
+- **The departed state holds no group secret.** After `removed(LEFT)` the leaver keeps no key, chain, writer, box key
+  or epoch copy. What it keeps is a *departure*: the envelope packets and list packets exactly as they went on air,
+  their send time and an airing count. These are ciphertext already broadcast; they let it air them again and give
+  nothing that was not on air.
+- **Identical-byte, bounded retries.** The member-side recovery seam (an envelope-derived pending key asks its
+  issuer by op 10) cannot help here, because the issuer has left and reads nothing. So the leaver re-airs its kept
+  bytes itself, on the same +10/+60 minute schedule and `MAX_RETRIES` = 2 bound as an admin's own retries (G3i), with
+  the same late-wake collapse. It cannot hear an acknowledgement, so it airs both rounds unless the copy expires
+  first. Envelope retries rearm their existing outbox row (`retryEnvelope`), as G3i retries do. The copy goes after
+  the last airing or after `KEEP_MS`, whichever is first, and the expiry is saved by the normal tick.
+- **Saved format.** No new extension version: a gone member's save may end, after the version 4 kept-envelope list,
+  with the departure (`at`, airings, envelopes with their positions, list packets). Only a gone member writes it and
+  only a gone member may read it back, so every other save is byte-for-byte as before; decode refuses a departure
+  on an active member, with an epoch copy or kept envelopes, or with malformed packets.
+- **Words.** The leave dialog says the next admin need not be a contact; after a handover the chat notes "The group
+  goes to …" while the copy may still be on air; a refused handover shows "Cannot hand over now. Try again later."
+  (French alongside; both within `CopyRules`). The illustrated help scene and screenshot states await owner mockup
+  review.
+
+Tests (`GroupHandoverTest`, core, written to compile against the starting code so they can be run there and seen to
+fail by assertion): a genuinely non-contact successor (Yaw is Kofi's contact, never Ama's); exactly one successor;
+no secret in the departed save; no partial save on a refused commit; loss, restart and expiry; identical bytes at most
+twice. `GroupVersionCompatTest` runs the frozen v0.1.2 group core (`10492845`, a test-only copy) against this one:
+v0.1.3 ops 8-11 are dropped there without events or receipts; a v0.1.3 phone refuses malformed or unsupported older
+traffic and still reads valid older traffic. `GroupHandoverJourneyTest` (emulator) runs the journey with Kofi on the
+app's own storage. Status of each run: `docs/android-verification.md`.
 
 ## Mixed versions
 

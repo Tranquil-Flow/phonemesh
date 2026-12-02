@@ -1,5 +1,30 @@
 # Android qualification record
 
+## v0.1.3 card 3: handover to a non-contact and the listening permission, 2026-12-02 — built, verifier runs pending
+
+**Builder record only; nothing here was compiled or run by the builder.** Under the card's verifier-only placement
+the ordinary verifier owns every Gradle and emulator run. The builder ran only the lightweight static stage.
+
+- Preserved series: base `7f425872`, first commit `6b009a11` (four WIP blobs), second `16ea6f74` (version 0.1.3 /
+  code 4), third `330a67bb` (`Ask/Leave card-3:`, the inherited `GroupRelayedPostTest.kt` delta, SHA-256 `0d9b983b…`),
+  then the step-2 export (`docs/verification/card3-step2/`) of that third commit.
+- Core: last-admin handover reaches non-contacts by envelope; the departed phone keeps only already-aired bytes for
+  at most two identical retries (design note, "Handing over to a member who is not a contact").
+- App: turning on Keep listening on Android 13+ asks for the notification permission with its own request; a refusal
+  keeps listening on ("Running, without a notification."); a later allow posts the notification again; Alerts keep
+  their own switch and request. Handover hint, waiting note and refusal dialog in English and French.
+- Tests and selectors: `docs/verification/card3-selectors.json` (16 behaviours; three protected tests changed, each
+  with its reason).
+
+| Check | Who | Status |
+| --- | --- | --- |
+| `card3.sh static` | builder | **Passed** (C3.1–C3.5b OK) on the final tree |
+| `card3.sh step2` (22 frozen mutants, full core, eight storage cases on the early tree) | verifier | Pending |
+| `card3.sh mutants` (final tree; mutation sites checked unchanged by text) | verifier | Pending |
+| `card3.sh core` (full core; handover selectors RED on the starting code, GREEN now) | verifier | Pending |
+| `card3.sh app` (app unit tests incl. `StringsFileTest`, APK permissions, emulator selectors) | verifier | Pending |
+| Crypto reviews (cards 3b–3d) | two reviewers | Not started |
+
 ## v0.1.3 G3j relayed Ask/Leave body codec, 2026-11-18 — locally qualified, not live integration
 
 **Codec only.** `GroupRelayedControl` implements the approved seven-byte ops 10/11 bodies. No existing production

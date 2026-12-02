@@ -266,15 +266,18 @@ class GroupEnvelopeSealTest {
     }
 
     @Test fun anAdminThatLeavesSealsNoEnvelope() {
-        // Ama is the last admin and hands the group over to Kofi while leaving.
+        // Ama is the last admin and hands the group over to Kofi while leaving. Since card 3 she may reach a member by an
+        // envelope as any admin does, but only one that announced a box key on the list she holds, and only when asked.
         val (ama, kofi, esi) = three()
         val next = roster(GroupRoster.Member(kofi.id, true, ama.member.signerOf(kofi.id)!!), esi.entry())
         try {
-            ama.member.newEpoch(next, 1000, leaving = true, envelopeFor = listOf(kofi.id))
-            fail("an admin that leaves reaches no member by an envelope")
+            ama.member.newEpoch(next, 1000, leaving = true, envelopeFor = listOf(esi.id))
+            fail("Esi announced no box key: an admin that leaves seals her no envelope")
         } catch (_: IllegalArgumentException) {
             // as it should be
         }
+        val out = ama.member.newEpoch(next, 1000, leaving = true)
+        assertTrue("an admin that leaves seals no envelope it was not asked for", out.envelopes.isEmpty())
     }
 
     @Test fun anEnvelopeIsReadOnlyOnce() {

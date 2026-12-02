@@ -693,8 +693,14 @@ class GroupPostTest {
     }
 
     @Test fun theLastAdminCannotLeaveWhileAKeyWouldHaveNoWay() {
-        val (ps, g) = group("Ama", "Kofi", "Esi")
+        // Only the admin's epoch, before anyone announced a box key: without a contact, Esi's key would have no way.
+        val ps = phones("Ama", "Kofi", "Esi")
         val (ama, kofi, esi) = ps
+        val g = ama.post.create("Puits", 0x2E7D32, Avatar.Letter, false, listOf(kofi.account, esi.account), now)!!
+        settle()
+        for (p in listOf(kofi, esi)) assertTrue(p.post.join(p.store.invitations().single(), now))
+        settle(); tickAll()
+        assertNull("Esi announced no box key", ama.post.member(g)!!.boxKeyOf(esi.id))
         ama.contacts.remove(esi.account)
         ama.store.private.clear()
         assertFalse(ama.post.leave(g, kofi.account, now))

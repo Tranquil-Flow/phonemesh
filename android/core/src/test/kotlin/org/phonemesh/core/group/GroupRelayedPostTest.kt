@@ -442,8 +442,24 @@ class GroupRelayedPostTest {
         }
     }
     @Test fun aLegacyNonContactAdminIsNotSentAnUnusableRelayedLeave() {
-        val (ps, g) = group("Ama", "Kofi", "Esi", silent = setOf("Ama")); val (ama, _, esi) = ps
-        assertNull("older target never announced a box key", esi.post.member(g)!!.boxKeyOf(ama.id))
+        // Ama runs every epoch, but like a v0.1.2 admin her box key never leaves her phone. A silent Ama would make no
+        // epoch at all, and Esi would then leave without a list, never reaching the relayed path this test is about.
+        val ps = phones("Ama", "Kofi", "Esi"); val (ama, kofi, esi) = ps
+        val g = ama.post.create("Puits", 0x2E7D32, Avatar.Letter, false, listOf(kofi.account, esi.account), now)!!
+        settle()
+        for (p in listOf(kofi, esi)) assertTrue(p.post.join(p.store.invitations().single(), now))
+        settle()
+        repeat(2) {
+            now += 61_000
+            for (p in ps) assertTrue(p.post.tick(now))
+            ama.store.packets.removeAll { it.op == GroupBoxKey.OP }
+            settle()
+        }
+        val held = esi.post.member(g)!!
+        assertTrue("Esi holds a list and a writer: the relayed path is reachable", held.canSend)
+        assertTrue("Ama is the only admin", held.roster!!.isAdmin(ama.id) && !held.roster!!.isAdmin(kofi.id))
+        assertNull("older target never announced a box key", held.boxKeyOf(ama.id))
+        assertNotNull("Kofi's announcement did arrive, so only Ama's is missing", held.boxKeyOf(kofi.id))
         esi.contacts.remove(ama.account); clearTraffic()
         assertTrue(esi.post.leave(g, null, now))
         assertEquals(GroupMember.State.LEFT, esi.post.member(g)!!.state)

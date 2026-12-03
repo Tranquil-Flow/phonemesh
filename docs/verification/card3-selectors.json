@@ -55,12 +55,15 @@
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupEnvelopeSealTest.kt": "anAdminThatLeavesSealsNoEnvelope pinned the old rule that a leaving last admin seals no envelope, which card 3 replaces; it now checks the narrower rule that still holds: no envelope to a member without a box key, none unless asked for.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupPostTest.kt": "theLastAdminCannotLeaveWhileAKeyWouldHaveNoWay used a group where Esi had announced a box key, which after card 3 is a valid way; it now stops before any box key is announced, so Esi's key truly has no way, and its assertions are unchanged.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupHandoverTest.kt": "Exercise pending departures and a lost successor rotation on the same mixed-route handover as the frozen tests.",
-    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupMembersTest.kt": "Check the sender of a queued body against the accepted handover roster before releasing the body."
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupMembersTest.kt": "Check the sender of a queued body against the accepted handover roster before releasing the body.",
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupBoxStateTest.kt": "Round-trip a member with enough rotations to exceed the historical count and outer frame."
   },
   "review_fixes": [
     "core:org.phonemesh.core.group.GroupHandoverTest#aMemberWhoAlreadyLeftCannotBeChosen",
     "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverWaitsForTheSuccessorsCurrentEpochAnnouncement",
     "core:org.phonemesh.core.group.GroupMembersTest#handoverDiscardsQueuedBodiesFromTheRetiringIssuer",
-    "core:org.phonemesh.core.group.GroupHandoverTest#idleRestartRetiresOldRadioAndHubReaders"
+    "core:org.phonemesh.core.group.GroupHandoverTest#idleRestartRetiresOldRadioAndHubReaders",
+    "core:org.phonemesh.core.group.GroupBoxStateTest#aLongRotationHistorySurvivesMemberReload",
+    "core:org.phonemesh.core.group.GroupReaderRetentionTest#aLegacyGapKeepsOnlyItsOneUseMaterialOnResave"
   ]
 }

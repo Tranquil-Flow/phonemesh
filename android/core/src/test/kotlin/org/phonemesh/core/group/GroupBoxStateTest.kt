@@ -53,6 +53,28 @@ class GroupBoxStateTest {
         a.member.newEpoch(next(a, b), 1000, envelopeFor = listOf(b.id))
     private fun take(b: Phone, out: GroupMember.Outgoing) { out.rosterPackets.forEach { b.member.receive(it, 1001) } }
 
+    @Test fun aLongRotationHistorySurvivesMemberReload() {
+        val (a, b) = two()
+        val first = a.member.boxKeyOf(b.id)!!
+        repeat(1000) { i ->
+            val announced = b.member.makeAndAnnounceBoxKey(200L + i).second
+            a.member.receive(announced.packet, 200L + i)
+            assertTrue(a.member.took)
+        }
+        val latest = b.member.ownBoxKeys(1200).first().public
+        a.restart()
+        assertArrayEquals(latest, a.member.boxKeyOf(b.id))
+        val table = GroupBoxKeys { true }
+        assertTrue(table.learn(b.id, GroupBoxKey.encode(first), 1, 0))
+        repeat(255) { i ->
+            val key = P256.compress(P256.generate().public as ECPublicKey)
+            assertTrue(table.learn(b.id, GroupBoxKey.encode(key), 1, i + 1L))
+        }
+        val reopened = GroupBoxKeys.decode(table.encode())
+        assertNotNull(reopened)
+        assertFalse("a historical claim stays bound", reopened!!.learn(a.id, GroupBoxKey.encode(first), 2, 0))
+    }
+
     @Test fun aWaitingEnvelopeIsNotAnEpochReached() {
         val (a, b) = two(); val out = envelopeEpoch(a, b)
         b.member.receive(out.envelopes.single().packet, 1000)

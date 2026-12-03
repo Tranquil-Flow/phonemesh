@@ -1296,7 +1296,7 @@ class GroupMember(
      * keys. Version 3 adds the own private halves and pending/committed envelope attribution. Older versions load
      * without own keys and announce one at the next profile opportunity.
      */
-    fun encode(ext: Int = EXT_VERSION): ByteArray {
+    fun encode(ext: Int = if (boxKeys.needsWideCount) WIDE_KEYS_EXT else EXT_VERSION): ByteArray {
         val o = ByteArrayOutputStream()
         fun u8(n: Int) = o.write(n)
         fun u32(n: Long) = o.write(GroupReader.u32(n))
@@ -1327,7 +1327,16 @@ class GroupMember(
         val asked = i?.asked.orEmpty()
         u8(asked.size); for (id in asked) o.write(id.toByteArray())
         // The box keys the members announced, from the version 2 extension onward. Never in a chat backup (decision 75).
-        if (ext >= 2) blob(boxKeys.encode())
+        if (ext >= 2) {
+            val encoded = boxKeys.encode()
+            if (ext >= WIDE_KEYS_EXT) {
+                u32(encoded.size.toLong())
+                o.write(encoded)
+            } else {
+                require(encoded.size <= 0xFFFF)
+                blob(encoded)
+            }
+        }
         // This phone's own box keys (version 3): the private half, so an envelope sealed to them opens after a
         // restart, and whether it reached the epoch by an envelope, so it still announces the new key.
         if (ext >= 3) {
@@ -1397,6 +1406,7 @@ class GroupMember(
          * to air again.
          */
         private const val EXT_VERSION = 4
+        private const val WIDE_KEYS_EXT = 5
 
         /** A member saved with [encode]; null when the bytes are not a saved member of [group]. */
         fun decode(me: ByteArray, mySigner: ByteArray, sign: (ByteArray) -> ByteArray, group: ByteArray, bytes: ByteArray): GroupMember? = try {
@@ -1461,13 +1471,17 @@ class GroupMember(
                 // The extension: v0.1.2 added version 1, v0.1.3 (G3d) added version 2 with the box keys. A save from
                 // before v0.1.2 ends above and still loads; a v0.1.2 save loads with no keys, as the design note says.
                 val ext = u8()
-                require(ext == 1 || ext == 2 || ext == 3 || ext == 4)
+                require(ext in 1..WIDE_KEYS_EXT)
                 m.committedAt = b.long
                 m.joinedAt = u32()
                 m.sharedTaken = u8()
                 repeat(u8()) { m.issued!!.asked += raw(P256.POINT).toList() }
                 if (ext >= 2) {
-                    val bytes = blob()
+                    val bytes = if (ext >= WIDE_KEYS_EXT) {
+                        val size = b.int
+                        require(size in 0..b.remaining())
+                        raw(size)
+                    } else blob()
                     val keys = requireNotNull(GroupBoxKeys.decode(bytes))
                     m.boxKeys.restore(keys)
                 }

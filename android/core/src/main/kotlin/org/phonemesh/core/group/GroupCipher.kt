@@ -36,7 +36,8 @@ object GroupCipher {
     private const val MIN_PACKET = WireV2.PLAIN_HEADER + Aead.TAG + 1 + SIGNATURE
 
     /** One chain position: the message key, nonce and on-air code for it, and the next position. */
-    class Step(val key: ByteArray, val nonce: ByteArray, val code: ByteArray, val next: ByteArray)
+    open class MessageKey(val key: ByteArray, val nonce: ByteArray, val code: ByteArray)
+    class Step(key: ByteArray, nonce: ByteArray, code: ByteArray, val next: ByteArray) : MessageKey(key, nonce, code)
 
     /**
      * The first chain key of the member with [identity] (33-byte compressed P-256) in this group epoch. [hub] gives
@@ -76,7 +77,7 @@ object GroupCipher {
      * [signer] (the sender's group signing key, 33-byte compressed) over this group, epoch, position and sender.
      */
     fun open(
-        group: ByteArray, epoch: Long, seq: Long, step: Step, identity: ByteArray, signer: ByteArray, packet: ByteArray,
+        group: ByteArray, epoch: Long, seq: Long, step: MessageKey, identity: ByteArray, signer: ByteArray, packet: ByteArray,
     ): ByteArray? {
         if (packet.size > WireV2.MAX_PACKET || packet.size < MIN_PACKET) return null
         val header = packet.copyOfRange(0, WireV2.PLAIN_HEADER)

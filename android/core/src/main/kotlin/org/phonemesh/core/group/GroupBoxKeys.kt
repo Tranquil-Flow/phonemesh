@@ -78,10 +78,12 @@ class GroupBoxKeys(private val onList: (ByteArray) -> Boolean) {
      * and chain position it was read at, and which member each key belongs to. The claims are saved too: a key a member
      * announced and then rotated away is still that member's, so nobody else may take it.
      */
+    internal val needsWideCount: Boolean get() = claimed.size > 255
+
     fun encode(): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         fun u32(n: Long) = out.write(java.nio.ByteBuffer.allocate(4).putInt(n.toInt()).array())
-        out.write(VERSION)
+        out.write(if (needsWideCount) WIDE_VERSION else VERSION)
         out.write(held.size)
         for ((owner, h) in held) {
             out.write(owner.toByteArray())
@@ -89,7 +91,7 @@ class GroupBoxKeys(private val onList: (ByteArray) -> Boolean) {
             u32(h.epoch)
             u32(h.seq)
         }
-        out.write(claimed.size)
+        if (needsWideCount) u32(claimed.size.toLong()) else out.write(claimed.size)
         for ((key, owner) in claimed) {
             out.write(key.toByteArray())
             out.write(owner.toByteArray())
@@ -113,6 +115,7 @@ class GroupBoxKeys(private val onList: (ByteArray) -> Boolean) {
     companion object {
         /** The saved form of the keys (v0.1.3 G3d). */
         const val VERSION = 1
+        private const val WIDE_VERSION = 2
 
         /**
          * The keys saved in [bytes], or null when they are not a saved set of keys. Nothing is filtered here: the saved
@@ -124,7 +127,8 @@ class GroupBoxKeys(private val onList: (ByteArray) -> Boolean) {
             fun raw(n: Int) = bytes.copyOfRange(at, at + n).also { at += n }
             fun u8() = raw(1)[0].toInt() and 0xFF
             fun u32() = java.nio.ByteBuffer.wrap(raw(4)).int.toLong() and 0xFFFF_FFFFL
-            require(u8() == VERSION)
+            val version = u8()
+            require(version == VERSION || version == WIDE_VERSION)
             val keys = GroupBoxKeys { true }
             repeat(u8()) {
                 val owner = raw(P256.POINT)
@@ -133,7 +137,9 @@ class GroupBoxKeys(private val onList: (ByteArray) -> Boolean) {
                 val seq = u32()
                 keys.held[owner.toList()] = Held(key.copyOf(), epoch, seq)
             }
-            repeat(u8()) {
+            val claims = if (version == WIDE_VERSION) u32() else u8().toLong()
+            require(claims * (2 * P256.POINT) == (bytes.size - at).toLong())
+            repeat(claims.toInt()) {
                 val key = raw(P256.POINT)
                 val owner = raw(P256.POINT)
                 keys.claimed[key.toList()] = owner.toList()

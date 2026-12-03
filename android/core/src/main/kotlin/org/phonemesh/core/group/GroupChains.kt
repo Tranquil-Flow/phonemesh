@@ -18,7 +18,7 @@ class GroupReader(
     /** The chain position of the packet [open] last returned (not saved). */
     var lastOpened: Long = -1
         private set
-    private val skipped = LinkedHashMap<Long, GroupCipher.Step>()
+    private val skipped = LinkedHashMap<Long, GroupCipher.MessageKey>()
     private var window: List<GroupCipher.Step>? = null
 
     private fun window(): List<GroupCipher.Step> = window ?: run {
@@ -44,7 +44,10 @@ class GroupReader(
         val body = GroupCipher.open(group, epoch, next + i, steps[i], identity, signer, packet) ?: return null
         // Only a genuine packet moves the chain: a forged code cannot make us skip or forget keys.
         lastOpened = next + i
-        for (j in 0 until i) skipped[next + j] = steps[j]
+        for (j in 0 until i) {
+            val s = steps[j]
+            skipped[next + j] = GroupCipher.MessageKey(s.key, s.nonce, s.code)
+        }
         while (skipped.size > MAX_SKIPPED) skipped.remove(skipped.keys.first())
         chain = steps[i].next
         next += i + 1
@@ -66,7 +69,7 @@ class GroupReader(
     fun encode(): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(identity); out.write(signer); out.write(chain); out.write(u32(next)); out.write(skipped.size)
-        for ((seq, s) in skipped) { out.write(u32(seq)); out.write(s.key); out.write(s.nonce); out.write(s.code); out.write(s.next) }
+        for ((seq, s) in skipped) { out.write(u32(seq)); out.write(s.key); out.write(s.nonce); out.write(s.code); out.write(RESERVED) }
         return out.toByteArray()
     }
 
@@ -74,6 +77,8 @@ class GroupReader(
         /** How far ahead a reader looks: a sender's packets lost in a row beyond this are not read. */
         const val WINDOW = 20
         const val MAX_SKIPPED = 64
+        // Preserve the reader frame used by older saves. Only zeros are written here.
+        private val RESERVED = ByteArray(32)
 
         internal fun u32(n: Long) = ByteBuffer.allocate(4).putInt(n.toInt()).array()
 
@@ -83,7 +88,8 @@ class GroupReader(
             val r = GroupReader(group, epoch, raw(33), raw(33), raw(32), b.int.toLong() and 0xFFFF_FFFFL)
             repeat(b.get().toInt() and 0xFF) {
                 val seq = b.int.toLong() and 0xFFFF_FFFFL
-                r.skipped[seq] = GroupCipher.Step(raw(32), raw(12), raw(8), raw(32))
+                r.skipped[seq] = GroupCipher.MessageKey(raw(32), raw(12), raw(8))
+                b.position(b.position() + RESERVED.size)
             }
             require(r.skipped.size <= MAX_SKIPPED)
             return r

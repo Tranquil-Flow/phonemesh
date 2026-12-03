@@ -235,7 +235,10 @@ class AppGroupStore(
             }
             is GroupPost.Event.StateChanged -> when (e.state) {
                 GroupMember.State.REMOVED -> history.addNote(chat, GroupNotes.REMOVED, now())
-                GroupMember.State.LEFT -> history.addNote(chat, GroupNotes.YOU_LEFT, now())
+                GroupMember.State.LEFT -> {
+                    history.addNote(chat, GroupNotes.YOU_LEFT, now())
+                    e.successor?.let { history.addNote(chat, GroupNotes.handedOver(it.toString()), now()) }
+                }
                 else -> Unit
             }
             is GroupPost.Event.InvitationArrived -> Unit

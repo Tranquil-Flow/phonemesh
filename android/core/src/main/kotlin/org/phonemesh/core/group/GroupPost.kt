@@ -105,7 +105,7 @@ class GroupPost(
         class Photo(override val group: ByteArray, val sender: AccountId, val ofGroup: Boolean, val piece: ByteArray) : Event()
         /** A new list: who joined and who left since the list before. */
         class ListChanged(override val group: ByteArray, val epoch: Long, val roster: GroupRoster, val joined: List<AccountId>, val left: List<AccountId>) : Event()
-        class StateChanged(override val group: ByteArray, val state: GroupMember.State) : Event()
+        class StateChanged(override val group: ByteArray, val state: GroupMember.State, val successor: AccountId? = null) : Event()
         class InvitationArrived(override val group: ByteArray, val from: AccountId) : Event()
         /** An epoch did not start because keys go privately and these members are not contacts (review G9-7). */
         class CannotReach(override val group: ByteArray, val people: List<AccountId>) : Event()
@@ -478,7 +478,7 @@ class GroupPost(
     }
 
     /** Saves [o] with what changed in it: a new list's news and the profile it calls for, or a new state. */
-    private fun finish(o: Open, now: Long): Boolean {
+    private fun finish(o: Open, now: Long, successor: AccountId? = null): Boolean {
         val m = o.member
         if (m.epoch != o.epochBefore && m.roster != null) {
             val list = m.roster!!
@@ -496,7 +496,7 @@ class GroupPost(
             if (pending && isAdmin(o) && o.adminDue == null) o.adminDue = now + ADMIN_BATCH_MS
         }
         if (m.state != o.stateBefore) {
-            o.events += Event.StateChanged(o.group, m.state)
+            o.events += Event.StateChanged(o.group, m.state, successor)
             if (m.gone) { o.receiptDue = null; o.profileDue = null; o.invited.clear() }
         }
         return commit(o, now)
@@ -750,7 +750,7 @@ class GroupPost(
             val sendUntil = now + GroupMember.KEEP_MS
             for (e in out.envelopes) o.packets += Packet(o.group, e, false, op = GroupEnvelope.OP, sendUntil = sendUntil)
             for (p in out.rosterPackets) o.packets += Packet(o.group, GroupMember.Sealed(p, o.epochBefore + 1, -1, false), false, op = GroupBody.ROSTER, sendUntil = sendUntil)
-            return finish(o, now)
+            return finish(o, now, nextAdmin)
         }
         val privateTarget = otherAdmins.any { store.identityOf(account(it.identity)) != null } ||
             (rest.size == 1 && store.identityOf(account(rest.single().identity)) != null)

@@ -171,6 +171,24 @@ class GroupEnvelopeStorageTest {
         }
     }
 
+    @Test fun successorNoteCommitsWithTheDeparture() {
+        val f = prepare()
+        TestCore.onMain {
+            val chat = core.groupStore.rows.group(AppGroupStore.hex(f.group))!!.chatId
+            val chosen = successor(f).toString()
+            val db = core.history.writableDatabase
+            db.execSQL("""CREATE TRIGGER refuse_successor_note BEFORE INSERT ON messages
+                WHEN NEW.text LIKE 'handed:%' BEGIN SELECT RAISE(ABORT, 'note refused'); END""")
+            try {
+                runCatching { core.leaveGroup(chat, chosen) }
+                assertEquals("a refused note also refuses departure", GroupMember.State.ACTIVE, f.post.member(f.group)!!.state)
+            } finally { db.execSQL("DROP TRIGGER refuse_successor_note") }
+            assertTrue(core.leaveGroup(chat, chosen))
+            assertEquals(GroupMember.State.LEFT, f.post.member(f.group)!!.state)
+            assertEquals(1, core.history.messages(chat).count { it.text == GroupNotes.handedOver(chosen) })
+        }
+    }
+
     private fun failOutbox() = core.history.writableDatabase.execSQL(
         "CREATE TRIGGER fail_box_out BEFORE INSERT ON group_outbox BEGIN SELECT RAISE(ABORT, 'late group failure'); END")
     private fun allowOutbox() = core.history.writableDatabase.execSQL("DROP TRIGGER IF EXISTS fail_box_out")

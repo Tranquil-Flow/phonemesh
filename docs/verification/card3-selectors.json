@@ -88,6 +88,7 @@
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#deletingTheChatPreservesOfflineHandoverDelivery",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#queuedHandoverRetriesExpireAtTheOriginalDeadline",
     "app:org.phonemesh.app.GroupStorageTest#aVersion24DepartureKeepsItsDeadlineAndRetiresItsSigner",
-    "app:org.phonemesh.app.ListeningPermissionTest#listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes"
+    "app:org.phonemesh.app.ListeningPermissionTest#listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#successorNoteCommitsWithTheDeparture"
   ]
 }

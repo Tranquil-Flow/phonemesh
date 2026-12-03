@@ -106,7 +106,7 @@ class GroupHandoverTest {
     private inner class World(val g: ByteArray, val ama: Phone, val kofi: Phone, val esi: Phone, val yaw: Phone)
 
     /** The design note's topology, ending with Ama as the last admin and Yaw a member she has never known. */
-    private fun world(): World {
+    private fun world(withholdLastAnnouncement: Boolean = false): World {
         val ama = Phone("Ama"); val kofi = Phone("Kofi"); val esi = Phone("Esi"); val yaw = Phone("Yaw")
         phones += listOf(ama, kofi, esi, yaw)
         ama.know(kofi, esi); kofi.know(ama, yaw); esi.know(ama); yaw.know(kofi)
@@ -127,7 +127,13 @@ class GroupHandoverTest {
         assertNotNull("Yaw is on the list", ama.member(g).roster!!.member(yaw.id))
         assertNotNull("Ama read Yaw's box key on his own chain", ama.member(g).boxKeyOf(yaw.id))
         assertTrue("Ama removes Kofi (Yaw by envelope)", ama.post.remove(g, kofi.account, now))
-        settle(); tickAll(); tickAll()
+        settle()
+        repeat(2) {
+            now += 61_000
+            for (p in phones) assertTrue(p.post.tick(now))
+            if (withholdLastAnnouncement) yaw.store.packets.removeAll { it.op == GroupBoxKey.OP }
+            settle()
+        }
         val list = ama.member(g).roster!!
         assertEquals("Ama is the last admin", listOf(ama.id.toList()), list.members.filter { it.admin }.map { it.identity.toList() })
         assertEquals(3, list.members.size)
@@ -150,6 +156,28 @@ class GroupHandoverTest {
             return true
         }
         return false
+    }
+
+    @Test fun aMemberWhoAlreadyLeftCannotBeChosen() {
+        val w = world()
+        assertTrue(w.esi.post.leave(w.g, null, now))
+        settle()
+        assertTrue(w.ama.member(w.g).leaving().any { it.contentEquals(w.esi.id) })
+        w.ama.reopen()
+        val commits = w.ama.store.commits.size
+        assertFalse("a pending departure cannot inherit the group", w.ama.post.leave(w.g, w.esi.account, now))
+        assertEquals(commits, w.ama.store.commits.size)
+    }
+
+    @Test fun aHandoverWaitsForTheSuccessorsCurrentEpochAnnouncement() {
+        val w = world(withholdLastAnnouncement = true)
+        val remembered = w.ama.member(w.g).boxKeyOf(w.yaw.id)!!
+        now += GroupMember.KEEP_MS + 1
+        assertTrue(w.yaw.post.tick(now))
+        assertFalse("the previous private half expired", w.yaw.member(w.g).ownBoxKeys(now).any { it.public.contentEquals(remembered) })
+        w.ama.reopen()
+        assertFalse("wait for a key confirmed in the held epoch", w.ama.post.leave(w.g, w.yaw.account, now))
+        assertEquals(GroupMember.State.ACTIVE, w.ama.member(w.g).state)
     }
 
     @Test fun aLastAdminHandsOverToAMemberWhoIsNotAContact() {

@@ -620,6 +620,9 @@ class GroupMember(
      */
     fun boxKeyOf(identity: ByteArray): ByteArray? = boxKeys.keyOf(identity)
 
+    /** A rotation after envelope delivery announces its replacement on the newly accepted chain. */
+    internal fun hasCurrentBoxKey(identity: ByteArray): Boolean = boxKeys.epochOf(identity) == epoch
+
     /**
      * How this phone reaches each member of [next] with the new epoch's key (v0.1.3 G3h; relayed group control
      * design, "Which path an admin uses"; accounts decisions 79 and 80): a contact over the private session as today,

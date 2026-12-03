@@ -701,13 +701,17 @@ class GroupPost(
      * two others stay, and [nextAdmin] is one of them. In a group of two leaving ends it for the other person (G4) instead.
      */
     fun handsOver(group: ByteArray, nextAdmin: AccountId?): Boolean {
-        val list = open(group)?.member?.takeIf { !it.gone }?.roster ?: return false
-        return nextAdmin != null && lastAdminOf(list) && list.members.any { !it.identity.contentEquals(me) && account(it.identity) == nextAdmin }
+        val member = open(group)?.member ?: return false
+        val list = member.roster ?: return false
+        val rest = remainingMembers(member, list)
+        return !member.gone && list.isAdmin(me) && rest.size >= 2 && rest.none { it.admin } &&
+            rest.any { account(it.identity) == nextAdmin }
     }
 
-    /** This phone is the only admin of [list] and at least two others are on it: leaving must name the next admin. */
-    private fun lastAdminOf(list: GroupRoster): Boolean =
-        list.isAdmin(me) && list.members.none { it.admin && !it.identity.contentEquals(me) } && list.members.count { !it.identity.contentEquals(me) } >= 2
+    private fun remainingMembers(member: GroupMember, list: GroupRoster): List<GroupRoster.Member> {
+        val leaving = member.leaving().map { it.toList() }.toSet()
+        return list.members.filter { !it.identity.contentEquals(me) && it.identity.toList() !in leaving }
+    }
 
     fun leave(group: ByteArray, nextAdmin: AccountId?, now: Long): Boolean {
         val o = open(group) ?: return false
@@ -717,9 +721,11 @@ class GroupPost(
             o.member.leave()
             return finish(o, now)
         }
-        val otherAdmins = list.members.filter { it.admin && !it.identity.contentEquals(me) }
-        val rest = list.members.filterNot { it.identity.contentEquals(me) }
-        if (lastAdminOf(list)) {
+        val rest = remainingMembers(o.member, list)
+        val otherAdmins = rest.filter { it.admin }
+        if (list.isAdmin(me) && otherAdmins.isEmpty() && list.members.size > 2) {
+            // Wait for the pending batch if only a two-person group would remain.
+            if (rest.size < 2) return false
             // The last admin names the next one and leaves in the same epoch (decision 72 d).
             val chosen = rest.firstOrNull { account(it.identity) == nextAdmin } ?: return false
             if (!o.member.canSend) return false
@@ -730,6 +736,7 @@ class GroupPost(
             // every member reads. A member with neither would never get one (review G9-7): then nothing starts.
             val plan = o.member.reachPlan(next) { store.identityOf(account(it)) != null }
             if (!plan.canStart) return false
+            if (plan.pathOf(chosen.identity) == GroupReach.Path.ENVELOPE && !o.member.hasCurrentBoxKey(chosen.identity)) return false
             val byEnvelope = plan.choices.filter { plan.pathOf(it) == GroupReach.Path.ENVELOPE }
             val out = try { o.member.newEpoch(next, now, random, leaving = true, envelopeFor = byEnvelope) } catch (_: IllegalArgumentException) { return false }
             for ((id, k) in out.keys) o.private += account(id.toByteArray()) to Body.Group(GroupControl.KEY, k)

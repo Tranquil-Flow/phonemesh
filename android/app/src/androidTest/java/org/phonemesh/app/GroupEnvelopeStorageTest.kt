@@ -97,9 +97,9 @@ class GroupEnvelopeStorageTest {
         val f = prepare()
         TestCore.onMain {
             val to = AppMailStore.idOf(f.bea.account)
-            val groupBody = org.phonemesh.core.wire.Body.Group(org.phonemesh.core.group.GroupControl.ASK, byteArrayOf(1))
-            repeat(org.phonemesh.core.session.Ratchet.WINDOW) { core.postman.send(to, groupBody, null, f.now) }
-            assertTrue(core.postman.send(to, groupBody, null, f.now) == null)
+            val text = org.phonemesh.core.wire.Body.Text("fr", "Salut")
+            repeat(org.phonemesh.core.session.Ratchet.WINDOW) { core.postman.send(to, text, null, f.now) }
+            assertTrue(core.postman.send(to, text, null, f.now) == null)
             val radio = core.groupStore.rows.outWaiting().map { it.id }
             val privateRows = core.groupStore.rows.privates().map { it.id }
             val pairwise = core.history.outbox(f.bea.account).map { it.id }

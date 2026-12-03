@@ -83,7 +83,11 @@ class SystemAlertHost(private val app: Context) : AlertHost {
 
     private fun tap(chatId: Long?): PendingIntent {
         val list = Intent(app, ChatsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val intents = if (chatId == null) arrayOf(list) else arrayOf(list, ConversationActivity.intent(app, chatId))
+        val intents = if (chatId == null) arrayOf(list) else {
+            // Android compares the final intent's action when identifying this back stack. Chat ids in extras are ignored.
+            val chat = ConversationActivity.intent(app, chatId).setAction("org.phonemesh.app.OPEN_CHAT.$chatId")
+            arrayOf(list, chat)
+        }
         return PendingIntent.getActivities(app, TAP_REQUEST, intents, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 

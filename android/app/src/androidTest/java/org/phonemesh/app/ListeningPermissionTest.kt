@@ -95,6 +95,31 @@ class ListeningPermissionTest {
     private fun listeningRequest() = Pair(Manifest.permission.POST_NOTIFICATIONS, SettingsActivity.REQUEST_LISTENING)
     private fun alertsRequest() = Pair(Manifest.permission.POST_NOTIFICATIONS, SettingsActivity.REQUEST_ALERTS)
 
+    @Test fun rapidListeningRestartAttachesTheNewEpochOnTheSameService() {
+        val host = setUp()
+        TestCore.onMain {
+            val service = HubRoamingService()
+            var promotions = 0
+            service.promote = { _, _ -> promotions++ }
+            fun start(epoch: Int, id: Int) {
+                service.onStartCommand(android.content.Intent().putExtra(HubRoamingService.EXTRA_EPOCH, epoch), 0, id)
+            }
+            assertTrue(core.setHubRoaming(true))
+            val first = host.starts.single()
+            start(first, 1)
+            assertTrue(core.roamingActive)
+            assertTrue(core.setHubRoaming(false))
+            assertTrue(core.setHubRoaming(true))
+            val second = host.starts.last()
+            assertTrue(second != first)
+            start(second, 2)
+            start(first, 3)
+            assertTrue("the current start attached", core.roamingActive)
+            assertNull(core.roamingBlock)
+            assertEquals("each requested epoch entered the foreground once", 2, promotions)
+        }
+    }
+
     @Test fun permissionAllow() {
         val host = setUp()
         val screen = open()

@@ -208,6 +208,24 @@ class GroupAlertTapTest {
         assertEquals(ChatKind.PRIVATE_GROUP, TestCore.onMain { checkNotNull(core.history.chat(chatId)).kind })
     }
 
+    @Test fun replacingAGroupAlertOpensTheSecondGroup() {
+        prepare()
+        fun group(name: String) = TestCore.onMain {
+            checkNotNull(core.createGroup(name, 0x2E7D32, Avatar.Letter, null, listOf(bea.account)))
+        }
+        val first = group("Market")
+        val second = group("Garden")
+        val previous = system.build(Alert(first, 1, fresh = true), context).contentIntent
+        val current = system.build(Alert(second, 1, fresh = true), context).contentIntent
+        assertTrue("each destination owns its tap", previous != current)
+        val conversation = watch(ConversationActivity::class.java)
+        send(checkNotNull(current))
+        val shown = checkNotNull(inst.waitForMonitorWithTimeout(conversation, 10_000))
+        opened += shown
+        assertEquals(second, shown.intent.getLongExtra(ConversationActivity.EXTRA_CHAT_ID, -1))
+        Views.waitUntil(10_000) { core.openChatId == second }
+    }
+
     @Test fun tapSeveralUnreadOpensList() {
         prepare()
         val (chatId, group) = activeGroup()

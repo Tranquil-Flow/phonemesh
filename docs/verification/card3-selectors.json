@@ -72,8 +72,9 @@
     "android/app/src/androidTest/java/org/phonemesh/app/MailPersistenceTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
     "android/app/src/androidTest/java/org/phonemesh/app/ArchiveImportTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
     "android/app/src/androidTest/java/org/phonemesh/app/GroupStorageTest.kt": "Check schema 25 and repeat the departure migration with real v24 waiting rows and a retired signer.",
-    "android/app/src/androidTest/java/org/phonemesh/app/ListeningPermissionTest.kt": "Observe the request arguments selected by Settings and disable listening while Alerts remains enabled.",
-    "android/app/src/androidTest/java/org/phonemesh/app/AlertSettingsTest.kt": "Capture Alerts permission requests at the shared Android request boundary."
+    "android/app/src/androidTest/java/org/phonemesh/app/ListeningPermissionTest.kt": "Observe platform permission requests, keep Alerts enabled through listening changes, and attach a rapid restart on the same service.",
+    "android/app/src/androidTest/java/org/phonemesh/app/AlertSettingsTest.kt": "Capture Alerts permission requests at the shared Android request boundary.",
+    "android/app/src/androidTest/java/org/phonemesh/app/GroupAlertTapTest.kt": "Open the second of two successive group alert destinations using its actual PendingIntent."
   },
   "review_fixes": [
     "core:org.phonemesh.core.group.GroupHandoverTest#aMemberWhoAlreadyLeftCannotBeChosen",
@@ -91,6 +92,8 @@
     "app:org.phonemesh.app.ListeningPermissionTest#listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#successorNoteCommitsWithTheDeparture",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#aLegacyDepartedKeyLeavesTheVaultQueueEvenWhenTheWindowIsFull",
-    "core:org.phonemesh.core.group.GroupHandoverTest#openingALegacyReaderDurablyRetiresItsSkippedSuccessor"
+    "core:org.phonemesh.core.group.GroupHandoverTest#openingALegacyReaderDurablyRetiresItsSkippedSuccessor",
+    "app:org.phonemesh.app.ListeningPermissionTest#rapidListeningRestartAttachesTheNewEpochOnTheSameService",
+    "app:org.phonemesh.app.GroupAlertTapTest#replacingAGroupAlertOpensTheSecondGroup"
   ]
 }

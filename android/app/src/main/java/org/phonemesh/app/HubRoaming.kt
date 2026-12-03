@@ -115,6 +115,9 @@ class SystemProcessExits(private val app: Context) : ProcessExits {
  */
 class HubRoamingService : Service() {
     private var running: Int? = null
+    internal var promote: (AppCore, Boolean) -> Unit = { held, connected ->
+        enter(build(this, held.localized(), connected))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -125,7 +128,6 @@ class HubRoamingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (running != null) return START_NOT_STICKY
         val epoch = intent?.getIntExtra(EXTRA_EPOCH, NO_EPOCH) ?: NO_EPOCH
         when (held.roamingGate(epoch)) {
             RoamingGate.BLOCKED -> {
@@ -135,8 +137,10 @@ class HubRoamingService : Service() {
                 return START_NOT_STICKY
             }
             RoamingGate.STALE -> {
+                // A late start must leave the already attached instance alone.
+                if (running != null) return START_NOT_STICKY
                 // Started, then switched off or replaced before it ran: Android still expects the foreground call, so make it and leave.
-                runCatching { enter(build(this, held.localized(), held.listeningConnected())) }
+                runCatching { promote(held, held.listeningConnected()) }
                 leave()
                 return START_NOT_STICKY
             }
@@ -144,7 +148,7 @@ class HubRoamingService : Service() {
         }
         val foreground = try {
             // What it says (connected or not) is kept by AppCore, which posts it again only when that changes.
-            enter(build(this, held.localized(), held.roamingNotice()))
+            promote(held, held.roamingNotice())
             true
         } catch (e: RuntimeException) {
             Log.w("Phonemesh", "hub roaming cannot run in the foreground", e)

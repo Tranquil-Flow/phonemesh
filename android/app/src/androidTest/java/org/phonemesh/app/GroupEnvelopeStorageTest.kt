@@ -125,6 +125,52 @@ class GroupEnvelopeStorageTest {
         }
     }
 
+    @Test fun deletingTheChatPreservesOfflineHandoverDelivery() {
+        val f = prepare()
+        TestCore.onMain {
+            assertTrue(f.post.leave(f.group, successor(f), f.now))
+            val rows = core.groupStore.rows
+            val group = rows.group(AppGroupStore.hex(f.group))!!
+            val original = rows.outWaiting()
+            assertTrue(original.size >= 2)
+            assertTrue(core.deleteChat(group.chatId))
+            assertTrue(core.history.chat(group.chatId) == null)
+            val reopened = AppGroupStore(core.history, core.accounts, Vault())
+            val queued = reopened.rows.outWaiting()
+            assertEquals(original.map { it.id }, queued.map { it.id })
+            for (row in queued) reopened.aired(row.id)
+            val engine = GroupPost(core.accounts.identity, reopened)
+            assertEquals(f.now + GroupMember.RETRY_FIRST_MS, engine.nextDue())
+            assertTrue(engine.tick(f.now + GroupMember.RETRY_FIRST_MS))
+            val retry = reopened.rows.outWaiting()
+            assertEquals(original.map { it.packet.toList() }, retry.map { it.packet.toList() })
+            for (row in retry) f.esi.receive(row.packet, f.now + GroupMember.RETRY_FIRST_MS)
+            assertEquals(2L, f.esi.epoch)
+            assertTrue(core.history.chat(group.chatId) == null)
+        }
+    }
+
+    @Test fun queuedHandoverRetriesExpireAtTheOriginalDeadline() {
+        val f = prepare()
+        TestCore.onMain {
+            val clock = longArrayOf(f.now)
+            val store = AppGroupStore(core.history, core.accounts, Vault()) { clock[0] }
+            val engine = GroupPost(core.accounts.identity, store)
+            assertTrue(engine.leave(f.group, successor(f), clock[0]))
+            for (row in store.rows.outWaiting()) store.aired(row.id)
+            clock[0] += GroupMember.RETRY_FIRST_MS
+            assertTrue(engine.tick(clock[0]))
+            clock[0] = f.now + GroupMember.KEEP_MS
+            val reopened = AppGroupStore(core.history, core.accounts, Vault()) { clock[0] }
+            val queued = reopened.rows.outWaiting().map { it.id }
+            assertTrue(queued.size >= 2)
+            clock[0]++
+            assertTrue("a previously selected radio or hub row is ineligible", queued.all { reopened.rows.eligible(it) == null })
+            assertTrue(GroupPost(core.accounts.identity, reopened).tick(clock[0]))
+            assertTrue("the transport queue retired every handover packet", reopened.rows.outWaiting().isEmpty())
+        }
+    }
+
     private fun failOutbox() = core.history.writableDatabase.execSQL(
         "CREATE TRIGGER fail_box_out BEFORE INSERT ON group_outbox BEGIN SELECT RAISE(ABORT, 'late group failure'); END")
     private fun allowOutbox() = core.history.writableDatabase.execSQL("DROP TRIGGER IF EXISTS fail_box_out")

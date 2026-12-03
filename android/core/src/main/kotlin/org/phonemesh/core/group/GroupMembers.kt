@@ -587,6 +587,8 @@ class GroupMember(
     /** When the last admin that left airs its envelopes again next (null when it keeps none). */
     val departureRetryDue: Long? get() = departure?.let { it.at + if (it.airings == 0) RETRY_FIRST_MS else RETRY_LAST_MS }
 
+    internal val departureSendUntil: Long? get() = departure?.let { it.at + KEEP_MS }
+
     /** Drops the kept departure after [KEEP_MS]; true when it went, so the caller saves. */
     fun expireDeparture(now: Long): Boolean {
         val d = departure ?: return false

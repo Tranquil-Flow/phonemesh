@@ -239,6 +239,23 @@ class History(context: Context, name: String?) : SQLiteOpenHelper(context, name,
         )
         // Fresh-text alert events (v0.1.3 N1): empty, so messages already here never become alerts.
         if (oldVersion < 24) IncomingAlerts.createTables(db)
+        if (oldVersion < 25) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS group_departures (group_id TEXT PRIMARY KEY, sealed BLOB NOT NULL, signer BLOB NOT NULL)")
+            if (!hasColumn(db, "group_outbox", "send_until")) {
+                db.execSQL("ALTER TABLE group_outbox ADD COLUMN send_until INTEGER")
+            }
+            db.execSQL("UPDATE private_groups SET signer_sealed = X'' WHERE left_group = 1")
+            // Earlier rows have no op label. The first handover roster marks the original batch.
+            db.execSQL("""UPDATE group_outbox SET send_until = MIN(created, COALESCE((
+                SELECT MIN(r.created) FROM group_outbox r JOIN private_groups g ON g.group_id = r.group_id
+                WHERE r.group_id = group_outbox.group_id AND r.epoch = g.epoch + 1 AND r.seq = -1
+                ), created)) + ? WHERE send_until IS NULL AND message_id IS NULL AND hub_only = 0 AND EXISTS (
+                SELECT 1 FROM private_groups g WHERE g.group_id = group_outbox.group_id AND g.state = 'LEFT'
+                AND ((group_outbox.epoch = g.epoch + 1 AND seq = -1) OR
+                     (group_outbox.epoch = g.epoch AND seq >= 0 AND length(packet) = ?)))""",
+                arrayOf<Any>(org.phonemesh.core.group.GroupMember.KEEP_MS, org.phonemesh.core.wire.WireV2.PLAIN_HEADER +
+                    org.phonemesh.core.group.GroupEnvelope.SIZE + org.phonemesh.core.group.GroupCipher.SIGNATURE + org.phonemesh.core.crypto.Aead.TAG))
+        }
     }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
@@ -1002,7 +1019,7 @@ class History(context: Context, name: String?) : SQLiteOpenHelper(context, name,
     }
 
     private companion object {
-        const val VERSION = 24
+        const val VERSION = 25
         const val MAX_AVATAR_PIECES = 24
 
         /** Version 15's eight colour indices as RGB (red, orange, yellow, green, blue, purple, pink, brown), else grey. */

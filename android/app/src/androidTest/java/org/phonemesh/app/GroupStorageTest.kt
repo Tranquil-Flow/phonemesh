@@ -62,7 +62,7 @@ class GroupStorageTest {
             val upgraded = History(context, OLD)
             try {
                 val db = upgraded.readableDatabase
-                assertEquals(24, db.version)
+                assertEquals(History.VERSION, db.version)
                 assertTrue(tables(db).containsAll(groupTables))
                 assertTrue(columns(db, "messages").contains("shared_by"))
                 val chat = upgraded.chats().single { it.name == "Kofi" }
@@ -71,6 +71,41 @@ class GroupStorageTest {
                 assertNull(salut.sharedBy)
             } finally {
                 upgraded.close()
+            }
+        }
+    }
+
+    @Test fun aVersion24DepartureKeepsItsDeadlineAndRetiresItsSigner() {
+        context.deleteDatabase(OLD)
+        val g = "00112233445566778899aabbccddeeff"
+        val first = 100L
+        History(context, OLD).use { history ->
+            val db = history.writableDatabase
+            val chat = history.privateGroupChat(g, "Market").id
+            db.execSQL("""INSERT INTO private_groups(group_id, chat_id, sealed, signer, signer_sealed, invited,
+                state, epoch, admin, name, colour, avatar, recent, left_group) VALUES (?, ?, X'01', zeroblob(33),
+                X'02', X'00', 'LEFT', 1, 0, 'Market', 1, X'00', 0, 1)""", arrayOf<Any>(g, chat))
+            // Recreate the two v24 tables affected by the new transport storage.
+            db.execSQL("DROP TABLE group_departures")
+            db.execSQL("DROP TABLE group_outbox")
+            db.execSQL("""CREATE TABLE group_outbox (id INTEGER PRIMARY KEY, group_id TEXT, packet BLOB, hub_only INTEGER,
+                message_id INTEGER, epoch INTEGER, seq INTEGER, audience INTEGER, created INTEGER, airings INTEGER, state TEXT)""")
+            for (at in listOf(first, first + 600_000)) db.execSQL(
+                "INSERT INTO group_outbox VALUES (NULL, ?, X'01', 0, NULL, 2, -1, 0, ?, 0, 'WAITING')", arrayOf<Any>(g, at))
+            db.version = 24
+        }
+        repeat(2) {
+            History(context, OLD).use { history ->
+                val db = history.writableDatabase
+                assertEquals(History.VERSION, db.version)
+                assertTrue(GroupRows(history).group(g)!!.signerSealed.isEmpty())
+                db.rawQuery("SELECT send_until FROM group_outbox ORDER BY id", null).use { c ->
+                    assertEquals(2, c.count)
+                    while (c.moveToNext()) assertEquals(first + org.phonemesh.core.group.GroupMember.KEEP_MS, c.getLong(0))
+                }
+                assertTrue(GroupRows(history).detachedIds().isEmpty())
+                // Exercise the migration on its already-upgraded shape as well.
+                if (it == 0) db.version = 24
             }
         }
     }

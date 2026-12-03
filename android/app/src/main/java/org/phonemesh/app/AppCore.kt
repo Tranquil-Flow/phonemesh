@@ -1406,7 +1406,7 @@ class AppCore private constructor(
         while (mailQueue.isNotEmpty()) {
             val id = mailQueue.first()
             if (id < 0) {
-                val g = groupStore.rows.out(-id)
+                val g = groupStore.rows.eligible(-id)
                 // Done already, or only for a hub (decisions 64, 69): it waits for one, never this radio.
                 if (g == null || g.state != AppGroupStore.STATE_WAITING || g.hubOnly) { mailQueue.remove(id); continue }
                 if (!allowanceRoomFor(g.packet.size)) return
@@ -1663,9 +1663,9 @@ class AppCore private constructor(
         val route = hubRoute(rest = true) ?: return false
         val pin = hubCard()?.pin ?: return false
         if (id < 0) {
-            val g = groupStore.rows.out(-id) ?: return false
+            val g = groupStore.rows.eligible(-id) ?: return false
             if (g.state != AppGroupStore.STATE_WAITING) return false
-            return offerBytes(id, route, pin, MeshRadio.ACCOUNT_PORT, g.packet.copyOf(), g.hubOnly)
+            return offerBytes(id, route, pin, MeshRadio.ACCOUNT_PORT, g.packet.copyOf(), g.hubOnly, g.sendUntil)
         }
         val row = history.outboxRow(id) ?: return false
         if (row.state !in setOf("WAITING", "SENT", "HUB")) return false
@@ -1675,7 +1675,7 @@ class AppCore private constructor(
         return offerBytes(id, route, pin, row.port, row.packet.copyOf(), history.isHubOnly(id))
     }
 
-    private fun offerBytes(id: Long, route: HubRoutes.Route, pin: String, port: Int, bytes: ByteArray, held: Boolean): Boolean {
+    private fun offerBytes(id: Long, route: HubRoutes.Route, pin: String, port: Int, bytes: ByteArray, held: Boolean, sendUntil: Long? = null): Boolean {
         val wire = route.wire
         val epoch = hubEpoch
         if (hubFlight.isEmpty()) failedHubWire = null
@@ -1683,6 +1683,10 @@ class AppCore private constructor(
         try {
             hubSendIo.execute {
                 // Serial IO: one dead wire must not consume a full timeout for every queued picture part.
+                if (sendUntil != null && System.currentTimeMillis() > sendUntil) {
+                    main.post { hubFlight.remove(id) }
+                    return@execute
+                }
                 val result = if (failedHubWire === wire) HubDelivery.Result.NOT_REACHED else try {
                     HubDelivery.offer(wire, port, bytes, held)
                 } catch (_: RuntimeException) { HubDelivery.Result.NOT_REACHED }

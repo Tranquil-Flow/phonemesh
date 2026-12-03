@@ -33,7 +33,7 @@ class AppGroupStore(
     private val vault: Vault,
     private val now: () -> Long = System::currentTimeMillis,
 ) : GroupStore {
-    val rows = GroupRows(history)
+    val rows = GroupRows(history, now)
     private val me: ByteArray get() = accounts.identity
     private val myAccount: String get() = accounts.accountId.toString()
     internal val pictures = GroupPictures(history, rows)
@@ -42,10 +42,16 @@ class AppGroupStore(
     /** Signing keys made for a group whose first change is not committed yet. */
     private val pendingSigners = HashMap<String, ByteArray>()
 
-    override fun groups(): List<ByteArray> = rows.groups().map { hexBytes(it.groupId) }
+    override fun groups(): List<ByteArray> = rows.groups().map { hexBytes(it.groupId) } + rows.detachedIds().map(::hexBytes)
 
     override fun saved(group: ByteArray): GroupStore.Saved? {
-        val row = rows.group(hex(group)) ?: return null
+        val g = hex(group)
+        val row = rows.group(g)
+        if (row == null) {
+            val detached = rows.detached(g) ?: return null
+            val state = vault.open(detached.sealed, stateLabel(g)) ?: return null
+            return GroupStore.Saved(group, state, detached.signer)
+        }
         val state = vault.open(row.sealed, stateLabel(row.groupId)) ?: return null
         return GroupStore.Saved(group, state, row.signer, decodeInvited(row.invited), row.receiptDue, row.profileDue,
             row.draft?.let(::decodeDraft), row.adminDue, row.askedEpoch)
@@ -126,7 +132,16 @@ class AppGroupStore(
             rows.putInvitation(GroupRows.InvitationRow(g, i.from.toString(), i.fromIdentity, i.invite.encode(), i.at))
         }
         if (change.dropInvitation) rows.dropInvitation(g)
-        if (change.deleted) { rows.deleteGroup(g); pendingSigners.remove(g) }
+        if (change.deleted) {
+            val existing = rows.group(g)
+            if (existing != null && existing.left) {
+                val state = checkNotNull(vault.open(existing.sealed, stateLabel(g)))
+                val member = checkNotNull(GroupMember.decode(me, existing.signer, { error("retired") }, change.group, state))
+                if (member.departureRetryDue != null) rows.keepDetached(g, existing.sealed, existing.signer)
+            }
+            rows.deleteGroup(g)
+            pendingSigners.remove(g)
+        }
         val wasLeft = rows.group(g)?.left
         change.saved?.let { save(g, it) }
         val row = rows.group(g)
@@ -142,7 +157,7 @@ class AppGroupStore(
                 check(p.op == GroupEnvelope.OP && !p.hubOnly && !p.sealed.hub && p.messageId == null && p.sealed.seq >= 0)
                 check(p.group.contentEquals(change.group))
                 rows.rearmEnvelope(g, p.sealed.packet, p.sealed.epoch, p.sealed.seq)
-            } else rows.addOut(g, p.sealed.packet, p.hubOnly, p.messageId, p.sealed.epoch, p.sealed.seq, p.audience, now())
+            } else rows.addOut(g, p.sealed.packet, p.hubOnly, p.messageId, p.sealed.epoch, p.sealed.seq, p.audience, now(), p.sendUntil)
             check(id > 0)
             // The radio head names the bubble: replies and reactions to it point at its reference.
             val messageId = p.messageId
@@ -179,6 +194,12 @@ class AppGroupStore(
     private fun save(g: String, s: GroupStore.Saved) {
         val existing = rows.group(g)
         val member = GroupMember.decode(me, s.signer, { error("not for signing") }, s.group, s.state) ?: error("bad state")
+        if (existing == null && rows.detached(g) != null) {
+            check(member.gone)
+            if (member.departureRetryDue == null) rows.dropDetached(g)
+            else rows.keepDetached(g, vault.seal(s.state, stateLabel(g)), s.signer)
+            return
+        }
         val list = member.roster
         val looks = list?.let { GroupStore.Draft(it.name, it.colour, it.avatar, it.recentForNew) } ?: s.draft ?: error("a group without a name")
         val chatId = existing?.chatId ?: history.privateGroupChat(g, looks.name).id
@@ -312,7 +333,7 @@ class AppGroupStore(
      */
     fun prune(now: Long): Pruned = history.transaction {
         val horizon = now - GroupMember.KEEP_MS
-        rows.pruneOut(now - OUT_KEEP_MS)
+        rows.pruneOut(now - OUT_KEEP_MS, now)
         val unsent = rows.expirePrivate(horizon)
         rows.expireHubOnly(horizon)
         rows.expirePhotoPieces(horizon)

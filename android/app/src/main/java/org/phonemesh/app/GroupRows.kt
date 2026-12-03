@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteDatabase
  * names they sent, invitations, the group outbox (packets kept before they leave, review C8), private bodies waiting
  * for the Postman, who has each message ([deliveredCount]) and photo pieces. Main thread only, like [History].
  */
-class GroupRows(private val history: History) {
+class GroupRows(private val history: History, private val now: () -> Long = System::currentTimeMillis) {
     private val db: SQLiteDatabase get() = history.writableDatabase
 
     class GroupRow(
@@ -26,10 +26,27 @@ class GroupRows(private val history: History) {
 
     class OutRow(
         val id: Long, val groupId: String, val packet: ByteArray, val hubOnly: Boolean, val messageId: Long?, val epoch: Long,
-        val seq: Long, val audience: Int, val created: Long, val airings: Int, val state: String,
+        val seq: Long, val audience: Int, val created: Long, val airings: Int, val state: String, val sendUntil: Long?,
     )
 
     class PrivateRow(val id: Long, val accountId: String, val kind: Int, val sealed: ByteArray)
+
+    class Detached(val sealed: ByteArray, val signer: ByteArray)
+
+    fun detachedIds(): List<String> = db.query("group_departures", arrayOf("group_id"), null, null, null, null, "group_id").use { c ->
+        buildList { while (c.moveToNext()) add(c.getString(0)) }
+    }
+
+    fun detached(id: String): Detached? = db.query("group_departures", arrayOf("sealed", "signer"),
+        "group_id = ?", arrayOf(id), null, null, null).use { c -> if (c.moveToFirst()) Detached(c.getBlob(0), c.getBlob(1)) else null }
+
+    fun keepDetached(id: String, sealed: ByteArray, signer: ByteArray) {
+        check(db.replaceOrThrow("group_departures", null, ContentValues().apply {
+            put("group_id", id); put("sealed", sealed); put("signer", signer)
+        }) > 0)
+    }
+
+    fun dropDetached(id: String) { db.delete("group_departures", "group_id = ?", arrayOf(id)) }
 
     fun groups(): List<GroupRow> = db.query("private_groups", null, null, null, null, null, "group_id").use { c -> buildList { while (c.moveToNext()) add(c.group()) } }
 
@@ -51,7 +68,7 @@ class GroupRows(private val history: History) {
     /** Drops a group's state, members, waiting packets and photo pieces; its chat and messages stay. */
     fun deleteGroup(groupId: String) {
         for (t in listOf("private_groups", "group_members", "group_photo_pieces", "group_photos", "group_picture_pieces")) db.delete(t, "group_id = ?", arrayOf(groupId))
-        db.delete("group_outbox", "group_id = ? AND state = 'WAITING'", arrayOf(groupId))
+        db.delete("group_outbox", "group_id = ? AND state = 'WAITING' AND send_until IS NULL", arrayOf(groupId))
     }
 
     fun members(groupId: String): List<MemberRow> = db.query("group_members", null, "group_id = ?", arrayOf(groupId), null, null, "position").use { c ->
@@ -129,10 +146,10 @@ class GroupRows(private val history: History) {
     /** Photo pieces of a member or group photo that never became whole, kept since before [before], go. */
     fun expirePhotoPieces(before: Long) { db.delete("group_photo_pieces", "at < ?", arrayOf(before.toString())) }
 
-    fun addOut(groupId: String, packet: ByteArray, hubOnly: Boolean, messageId: Long?, epoch: Long, seq: Long, audience: Int, at: Long): Long =
+    fun addOut(groupId: String, packet: ByteArray, hubOnly: Boolean, messageId: Long?, epoch: Long, seq: Long, audience: Int, at: Long, sendUntil: Long? = null): Long =
         db.insertOrThrow("group_outbox", null, ContentValues().apply {
             put("group_id", groupId); put("packet", packet); put("hub_only", if (hubOnly) 1 else 0); put("message_id", messageId)
-            put("epoch", epoch); put("seq", seq); put("audience", audience); put("created", at)
+            put("epoch", epoch); put("seq", seq); put("audience", audience); put("created", at); put("send_until", sendUntil)
         })
 
     /** Only an explicitly identified retained radio-envelope retry; called inside the group change transaction. */
@@ -153,7 +170,12 @@ class GroupRows(private val history: History) {
 
     fun out(id: Long): OutRow? = db.query("group_outbox", null, "id = ?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) it.out() else null }
 
-    fun outWaiting(): List<OutRow> = db.query("group_outbox", null, "state = 'WAITING'", null, null, null, "id").use { c -> buildList { while (c.moveToNext()) add(c.out()) } }
+    fun eligible(id: Long): OutRow? = out(id)?.takeIf {
+        it.state == AppGroupStore.STATE_WAITING && (it.sendUntil == null || now() <= it.sendUntil)
+    }
+
+    fun outWaiting(): List<OutRow> = db.query("group_outbox", null, "state = 'WAITING' AND (send_until IS NULL OR send_until >= ?)",
+        arrayOf(now().toString()), null, null, "id").use { c -> buildList { while (c.moveToNext()) add(c.out()) } }
 
     fun outFor(messageId: Long): List<OutRow> = db.query("group_outbox", null, "message_id = ?", arrayOf(messageId.toString()), null, null, "id").use { c -> buildList { while (c.moveToNext()) add(c.out()) } }
 
@@ -165,7 +187,8 @@ class GroupRows(private val history: History) {
     }
 
     /** Rows done long ago go; a message's rows stay while it is shown (they say "of M" and what to send again). */
-    fun pruneOut(before: Long) {
+    fun pruneOut(before: Long, at: Long = now()) {
+        db.execSQL("UPDATE group_outbox SET state = 'EXPIRED' WHERE state = 'WAITING' AND send_until < ?", arrayOf<Any>(at))
         db.delete("group_outbox", "state <> 'WAITING' AND created < ? AND (message_id IS NULL OR message_id NOT IN (SELECT id FROM messages))", arrayOf(before.toString()))
     }
 
@@ -227,7 +250,7 @@ class GroupRows(private val history: History) {
         getLong(getColumnIndexOrThrow("id")), getString(getColumnIndexOrThrow("group_id")), getBlob(getColumnIndexOrThrow("packet")),
         getInt(getColumnIndexOrThrow("hub_only")) != 0, long("message_id"), getLong(getColumnIndexOrThrow("epoch")),
         getLong(getColumnIndexOrThrow("seq")), getInt(getColumnIndexOrThrow("audience")), getLong(getColumnIndexOrThrow("created")),
-        getInt(getColumnIndexOrThrow("airings")), getString(getColumnIndexOrThrow("state")),
+        getInt(getColumnIndexOrThrow("airings")), getString(getColumnIndexOrThrow("state")), long("send_until"),
     )
 
     companion object {

@@ -86,7 +86,9 @@ class GroupPost(
                  /** The [GroupBody] op it carries (a list part for [GroupBody.ROSTER]). */
                  val op: Int = GroupBody.MESSAGE,
                  /** An identical retained radio envelope: rearm its existing outbox row, never insert a new one. */
-                 val retryEnvelope: Boolean = false)
+                 val retryEnvelope: Boolean = false,
+                 /** Last eligible transmission time for a departing admin’s envelopes and roster. */
+                 val sendUntil: Long? = null)
 
     /** Something the app shows or records, in the same transaction as the state that read it. */
     sealed class Event {
@@ -535,9 +537,10 @@ class GroupPost(
             // The last admin that handed the group over airs its lost envelopes and list again (card 3): the same
             // bytes, a bounded number of times, from what it kept without any secret.
             if (m.gone) {
+                val sendUntil = m.departureSendUntil
                 val again = m.dueDepartureRetries(now)
                 if (again.isNotEmpty()) {
-                    for (r in again) o.packets += Packet(o.group, r.sealed, false, op = r.op, retryEnvelope = r.op == GroupEnvelope.OP)
+                    for (r in again) o.packets += Packet(o.group, r.sealed, false, op = r.op, retryEnvelope = r.op == GroupEnvelope.OP, sendUntil = sendUntil)
                     work = true
                 }
             }
@@ -631,7 +634,7 @@ class GroupPost(
         val askDue = if (waiting != null && o.askedEpoch != waiting.second && to != null &&
             (store.identityOf(account(to)) != null || o.member.canRelayAsk)) waiting.first + ASK_AFTER_MS else null
         listOfNotNull(o.receiptDue, o.profileDue, o.adminDue, o.member.boxKeyExpiry, o.member.issuedExpiry, o.member.departureRetryDue,
-            o.member.envelopeRetryDue, o.member.pendingExpiry, o.member.oldReaderExpiry, askDue).minOrNull()
+            o.member.oldReaderExpiry, o.member.envelopeRetryDue, o.member.pendingExpiry, askDue).minOrNull()
     }.minOrNull()
 
     /** This phone's name or picture changed: every group gets the new profile soon. */
@@ -744,8 +747,9 @@ class GroupPost(
             val out = try { o.member.newEpoch(next, now, random, leaving = true, envelopeFor = byEnvelope) } catch (_: IllegalArgumentException) { return false }
             for ((id, k) in out.keys) o.private += account(id.toByteArray()) to Body.Group(GroupControl.KEY, k)
             // The envelopes go first: a member reads the list only with the key one of them gives it.
-            for (e in out.envelopes) o.packets += Packet(o.group, e, false, op = GroupEnvelope.OP)
-            for (p in out.rosterPackets) o.packets += Packet(o.group, GroupMember.Sealed(p, list.let { o.epochBefore + 1 }, -1, false), false, op = GroupBody.ROSTER)
+            val sendUntil = now + GroupMember.KEEP_MS
+            for (e in out.envelopes) o.packets += Packet(o.group, e, false, op = GroupEnvelope.OP, sendUntil = sendUntil)
+            for (p in out.rosterPackets) o.packets += Packet(o.group, GroupMember.Sealed(p, o.epochBefore + 1, -1, false), false, op = GroupBody.ROSTER, sendUntil = sendUntil)
             return finish(o, now)
         }
         val privateTarget = otherAdmins.any { store.identityOf(account(it.identity)) != null } ||

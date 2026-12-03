@@ -62,7 +62,15 @@
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupBoxStateTest.kt": "Round-trip a member with enough rotations to exceed the historical count and outer frame.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupVersionCompatTest.kt": "Require each relayed control to advance the frozen reader exactly once while producing neither events nor receipts.",
     "android/app/src/androidTest/java/org/phonemesh/app/GroupEnvelopeStorageTest.kt": "Exercise mixed-route departure and retirement against the real Vault, SQLite and paired contact session.",
-    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupAnnounceTest.kt": "Extension 5 now frames large box-key ledgers; retain the unknown-extension refusal using reserved value 255."
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupAnnounceTest.kt": "Extension 5 now frames large box-key ledgers; retain the unknown-extension refusal using reserved value 255.",
+    "android/app/src/androidTest/java/org/phonemesh/app/PersonPictureTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/AccountStoreTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/IncomingAlertsTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/HubPathsTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/AccountsFlowTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/MailPersistenceTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/ArchiveImportTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
+    "android/app/src/androidTest/java/org/phonemesh/app/GroupStorageTest.kt": "Check schema 25 and repeat the departure migration with real v24 waiting rows and a retired signer."
   },
   "review_fixes": [
     "core:org.phonemesh.core.group.GroupHandoverTest#aMemberWhoAlreadyLeftCannotBeChosen",
@@ -73,6 +81,9 @@
     "core:org.phonemesh.core.group.GroupReaderRetentionTest#aLegacyGapKeepsOnlyItsOneUseMaterialOnResave",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#departureCommitsTheRecipientsPairwiseCiphertext",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#fullPrivateWindowKeepsTheAdminAndAllOutboxesUnchanged",
-    "app:org.phonemesh.app.GroupEnvelopeStorageTest#reopenedDepartedGroupRefusesToSign"
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#reopenedDepartedGroupRefusesToSign",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#deletingTheChatPreservesOfflineHandoverDelivery",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#queuedHandoverRetriesExpireAtTheOriginalDeadline",
+    "app:org.phonemesh.app.GroupStorageTest#aVersion24DepartureKeepsItsDeadlineAndRetiresItsSigner"
   ]
 }

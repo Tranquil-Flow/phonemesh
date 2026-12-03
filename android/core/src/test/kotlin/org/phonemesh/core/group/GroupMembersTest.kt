@@ -326,6 +326,27 @@ class GroupMembersTest {
         assertFalse(ama.member.receive(kofiLater, 100 + GroupMember.KEEP_MS + 1).single().oldEpoch)
     }
 
+    @Test fun handoverDiscardsQueuedBodiesFromTheRetiringIssuer() {
+        val (ama, kofi, esi) = three()
+        val out = ama.member.newEpoch(roster(kofi.entry(true), esi.entry()), 100, leaving = true)
+        val key = GroupKey.decode(out.keys.getValue(esi.id.toList()))!!
+        assertTrue(esi.member.receiveKey(ama.id, key, 100))
+
+        // Seed the receiver's pre-roster queue directly. Normal departing phones only emit roster packets.
+        val pendingField = GroupMember::class.java.getDeclaredField("pendings").apply { isAccessible = true }
+        val pending = (pendingField.get(esi.member) as Map<*, *>).values.single()!!
+        val buffer = pending.javaClass.getDeclaredField("buffered").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val queued = buffer.get(pending) as MutableList<Pair<Long, ByteArray>>
+        queued.add(10L to (byteArrayOf(GroupBody.MESSAGE.toByte()) + "hello".toByteArray()))
+        esi.reload()
+
+        val released = out.rosterPackets.flatMap { esi.member.receive(it, 101) }
+        assertEquals(2L, esi.member.epoch)
+        assertNull(esi.member.roster!!.member(ama.id))
+        assertTrue("the new roster excludes the queued sender", released.isEmpty())
+    }
+
     @Test fun theAdminsFirstMessageBeforeItsListIsKeptAndReleased() {
         val (ama, kofi, esi) = three()
         val out = ama.member.newEpoch(roster(ama.entry(true), kofi.entry(true), esi.entry(), name = "Neuf"), 100)

@@ -1193,6 +1193,7 @@ class GroupMember(
             if (mine == null) { removed(State.REMOVED); return emptyList() }
             if (!mine.signer.contentEquals(mySigner)) return emptyList()
             commit(p.key.epoch, next, p.key.digest, p.key.secret.copyOf(), now, p)
+            if (next.member(p.from) == null) return emptyList()
             return p.buffered.flatMap { (seq, b) -> message(p.from.toList(), b, false, false, epoch, seq, now) }
         } finally {
             p.key.wipe()
@@ -1269,9 +1270,19 @@ class GroupMember(
         return waiting || ahead
     }
 
+    val oldReaderExpiry: Long? get() =
+        if (oldReaders.isEmpty() && oldHubReaders.isEmpty()) null else oldUntil + 1
+
+    fun expireOldReaders(now: Long): Boolean {
+        if (oldReaderExpiry?.let { now >= it } != true) return false
+        oldReaders.clear()
+        oldHubReaders.clear()
+        return true
+    }
+
     private fun expire(now: Long) {
         expireBoxKeys(now)
-        if ((oldReaders.isNotEmpty() || oldHubReaders.isNotEmpty()) && now > oldUntil) { oldReaders.clear(); oldHubReaders.clear() }
+        expireOldReaders(now)
         expirePending(now)
         expireIssued(now)
     }

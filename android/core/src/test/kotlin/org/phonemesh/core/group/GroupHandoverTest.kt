@@ -180,6 +180,29 @@ class GroupHandoverTest {
         assertEquals(GroupMember.State.ACTIVE, w.ama.member(w.g).state)
     }
 
+    @Test fun idleRestartRetiresOldRadioAndHubReaders() {
+        val w = world()
+        val p = w.esi
+        val committed = now
+        assertTrue(w.ama.post.restyle(w.g, "New", 0x336699, Avatar.Letter, false, now))
+        settle(); tickAll()
+        fun codes(time: Long, hub: Boolean) = p.member(w.g).expectedCodes(time, hub).map { it.toList() }.toSet()
+        val late = committed + GroupMember.KEEP_MS + 1
+        val currentRadio = codes(late, false)
+        val currentAll = codes(late, true)
+        val oldRadio = codes(now, false) - currentRadio
+        val oldHub = (codes(now, true) - currentAll) - oldRadio
+        assertTrue(oldRadio.isNotEmpty() && oldHub.isNotEmpty())
+        p.reopen()
+        assertTrue(p.post.tick(late - 1)) // clear earlier maintenance while both old reader sets still apply
+        assertEquals("first instant outside the window", late, p.post.nextDue())
+        assertTrue(p.post.tick(late))
+        p.reopen()
+        // Read at the earlier time so a transient expiry in expectedCodes cannot mask a stale save.
+        assertEquals(currentRadio, codes(now, false))
+        assertEquals(currentAll, codes(now, true))
+    }
+
     @Test fun aLastAdminHandsOverToAMemberWhoIsNotAContact() {
         val w = world()
         val epoch = w.esi.member(w.g).epoch

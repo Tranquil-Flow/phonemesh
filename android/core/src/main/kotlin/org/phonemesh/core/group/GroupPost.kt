@@ -183,6 +183,7 @@ class GroupPost(
     private fun commit(o: Open, now: Long, change: Change? = null): Boolean {
         // Indexing also expires state: persist the whole-Issued cleanup before building the save.
         o.member.expireIssued(now)
+        o.member.expireOldReaders(now)
         val savedChange = change ?: o.change()
         if (!store.commit(savedChange)) return false
         if (savedChange.deleted) unindex(o.group) else index(o.group, o.member, now)
@@ -414,7 +415,8 @@ class GroupPost(
             val m = o.member
             // A code-index refresh can be the first work after the horizon. Commit the cleanup
             // before expectedCodes prunes this transient instance; refusal leaves maintenance owed.
-            if (m.expireIssued(now)) commit(o, now)
+            val retiredReaders = m.expireOldReaders(now)
+            if (m.expireIssued(now) || retiredReaders) commit(o, now)
             index(g, m, now)
             m.expectedCodes(now).mapTo(out) { c -> c.joinToString("") { "%02x".format(it) } }
         }
@@ -528,6 +530,7 @@ class GroupPost(
             var work = m.expireIssued(now)
             if (m.expirePending(now)) work = true
             if (m.expireBoxKeys(now)) work = true
+            if (m.expireOldReaders(now)) work = true
             if (m.expireDeparture(now)) work = true
             // The last admin that handed the group over airs its lost envelopes and list again (card 3): the same
             // bytes, a bounded number of times, from what it kept without any secret.
@@ -628,7 +631,7 @@ class GroupPost(
         val askDue = if (waiting != null && o.askedEpoch != waiting.second && to != null &&
             (store.identityOf(account(to)) != null || o.member.canRelayAsk)) waiting.first + ASK_AFTER_MS else null
         listOfNotNull(o.receiptDue, o.profileDue, o.adminDue, o.member.boxKeyExpiry, o.member.issuedExpiry, o.member.departureRetryDue,
-            o.member.envelopeRetryDue, o.member.pendingExpiry, askDue).minOrNull()
+            o.member.envelopeRetryDue, o.member.pendingExpiry, o.member.oldReaderExpiry, askDue).minOrNull()
     }.minOrNull()
 
     /** This phone's name or picture changed: every group gets the new profile soon. */

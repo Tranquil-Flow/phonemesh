@@ -8,19 +8,22 @@
       "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverNamesExactlyOneSuccessorAndNoOneElse"
     ],
     "handover-departure-holds-no-secrets": [
-      "core:org.phonemesh.core.group.GroupHandoverTest#theDepartedAdminHoldsNoGroupSecret"
+      "core:org.phonemesh.core.group.GroupHandoverTest#theDepartedAdminHoldsNoGroupSecret",
+      "core:org.phonemesh.core.group.GroupHandoverTest#retryAfterLosingTheSignerUsesOnlyTheCommittedCiphertexts"
     ],
     "handover-no-partial-saves": [
       "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverIsSavedWholeOrNotAtAll"
     ],
     "handover-loss-restart-expiry": [
-      "core:org.phonemesh.core.group.GroupHandoverTest#aLostHandoverSurvivesARestartAndItsCopyExpires"
+      "core:org.phonemesh.core.group.GroupHandoverTest#aLostHandoverSurvivesARestartAndItsCopyExpires",
+      "core:org.phonemesh.core.group.GroupHandoverTest#queuedRetryCannotRenewItsDeadlineOnRestart"
     ],
     "handover-identical-byte-bounded-retries": [
       "core:org.phonemesh.core.group.GroupHandoverTest#aHandoverIsAiredAgainAsTheSameBytesAtMostTwice"
     ],
     "compat-v013-dropped-by-v012-core": [
-      "core:org.phonemesh.core.group.GroupVersionCompatTest#v013RelayedPacketsAreDroppedByTheV012CoreWithoutEventsOrReceipts"
+      "core:org.phonemesh.core.group.GroupVersionCompatTest#v013RelayedPacketsAreDroppedByTheV012CoreWithoutEventsOrReceipts",
+      "core:org.phonemesh.core.group.GroupVersionCompatTest#oldReaderConsumesEachControlExactlyOnce"
     ],
     "compat-v013-refuses-malformed-older": [
       "core:org.phonemesh.core.group.GroupVersionCompatTest#aV013PhoneRefusesUnsupportedOrMalformedV012Traffic"
@@ -56,7 +59,8 @@
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupPostTest.kt": "theLastAdminCannotLeaveWhileAKeyWouldHaveNoWay used a group where Esi had announced a box key, which after card 3 is a valid way; it now stops before any box key is announced, so Esi's key truly has no way, and its assertions are unchanged.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupHandoverTest.kt": "Exercise pending departures and a lost successor rotation on the same mixed-route handover as the frozen tests.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupMembersTest.kt": "Check the sender of a queued body against the accepted handover roster before releasing the body.",
-    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupBoxStateTest.kt": "Round-trip a member with enough rotations to exceed the historical count and outer frame."
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupBoxStateTest.kt": "Round-trip a member with enough rotations to exceed the historical count and outer frame.",
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupVersionCompatTest.kt": "Require each relayed control to advance the frozen reader exactly once while producing neither events nor receipts."
   },
   "review_fixes": [
     "core:org.phonemesh.core.group.GroupHandoverTest#aMemberWhoAlreadyLeftCannotBeChosen",

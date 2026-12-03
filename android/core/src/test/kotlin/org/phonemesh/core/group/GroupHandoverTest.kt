@@ -303,6 +303,49 @@ class GroupHandoverTest {
         assertEquals(w.esi.member(w.g).epoch, w.yaw.member(w.g).epoch)
     }
 
+    @Test fun retryAfterLosingTheSignerUsesOnlyTheCommittedCiphertexts() {
+        val w = world()
+        assertTrue(w.ama.post.leave(w.g, w.yaw.account, now))
+        val packets = bytes(w.ama.store.packets)
+        val privateKeys = w.ama.store.private.toList()
+        assertEquals(1, privateKeys.size)
+        val (to, key) = privateKeys.single()
+        assertEquals(w.esi.account, to)
+        assertTrue(w.esi.post.takePrivate(w.ama.account, key, now))
+        w.ama.store.private.clear()
+        w.ama.store.packets.clear()
+        w.ama.store.keys.clear()
+        w.ama.reopen()
+        assertTrue(w.ama.post.tick(now + GroupMember.RETRY_FIRST_MS))
+        assertTrue("retry needs no private key body", w.ama.store.private.isEmpty())
+        assertEquals(packets, bytes(w.ama.store.packets))
+        now += GroupMember.RETRY_FIRST_MS
+        settle()
+        assertTrue(w.yaw.member(w.g).roster!!.isAdmin(w.yaw.id))
+        assertEquals(w.yaw.member(w.g).epoch, w.esi.member(w.g).epoch)
+    }
+
+    @Test fun queuedRetryCannotRenewItsDeadlineOnRestart() {
+        val w = world()
+        val left = now
+        assertTrue(w.ama.post.leave(w.g, w.yaw.account, left))
+        w.ama.store.packets.clear()
+        assertTrue(w.ama.post.tick(left + GroupMember.RETRY_FIRST_MS))
+        val queued = bytes(w.ama.store.packets)
+        assertTrue(queued.isNotEmpty())
+        w.ama.reopen()
+        val expired = left + GroupMember.KEEP_MS + 1
+        w.ama.store.refuse = true
+        assertFalse("failed retirement remains owed", w.ama.post.tick(expired))
+        w.ama.store.refuse = false
+        w.ama.reopen()
+        assertTrue(w.ama.post.tick(expired))
+        assertEquals("no further packet was queued", queued, bytes(w.ama.store.packets))
+        assertTrue(w.ama.store.commits.last().packets.isEmpty())
+        w.ama.reopen()
+        assertNull(w.ama.post.nextDue())
+    }
+
     @Test fun aLostHandoverSurvivesARestartAndItsCopyExpires() {
         val w = world()
         val left = now

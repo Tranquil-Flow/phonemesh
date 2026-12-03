@@ -157,7 +157,11 @@ class GroupVersionCompatTest {
 
     private fun text(s: String) = Body.encode(Body.Text("fr", s))
 
-    @Test fun v013RelayedPacketsAreDroppedByTheV012CoreWithoutEventsOrReceipts() {
+    @Test fun v013RelayedPacketsAreDroppedByTheV012CoreWithoutEventsOrReceipts() = verifyOldReader()
+
+    @Test fun oldReaderConsumesEachControlExactlyOnce() = verifyOldReader(checkConsumption = true)
+
+    private fun verifyOldReader(checkConsumption: Boolean = false) {
         val ama = NewPhone("Ama"); val kofi = OldPhone("Kofi"); val esi = NewPhone("Esi")
         val g = mixed(ama, kofi, esi)
         assertEquals(OldMember.State.ACTIVE, kofi.post.member(g)!!.state)
@@ -184,10 +188,15 @@ class GroupVersionCompatTest {
         kofi.store.events.clear()
         val commits = kofi.store.commits.size
         for ((op, packet) in relayed) {
-            kofi.receive(packet, now)
+            val consumed = kofi.receive(packet, now)
+            if (checkConsumption) {
+                assertTrue("op $op consumed", consumed)
+                assertFalse("op $op replay", kofi.receive(packet, now))
+            }
             assertTrue("op $op: no event on the v0.1.2 phone", kofi.store.events.isEmpty())
         }
         val changes = kofi.store.commits.drop(commits)
+        if (checkConsumption) assertEquals("one commit per original", relayed.size, changes.size)
         assertTrue("no change carried an event", changes.all { it.events.isEmpty() })
         assertTrue("nothing was sent back", changes.all { it.packets.isEmpty() && it.private.isEmpty() } && kofi.outPackets.isEmpty())
         val after = kofi.post.member(g)!!

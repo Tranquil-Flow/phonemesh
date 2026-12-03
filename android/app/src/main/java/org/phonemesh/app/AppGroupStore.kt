@@ -9,11 +9,13 @@ import org.phonemesh.core.crypto.P256
 import org.phonemesh.core.group.GroupAvatar
 import org.phonemesh.core.group.GroupControl
 import org.phonemesh.core.group.GroupEnvelope
+import org.phonemesh.core.group.GroupKey
 import org.phonemesh.core.group.GroupMember
 import org.phonemesh.core.group.GroupPost
 import org.phonemesh.core.group.GroupRoster
 import org.phonemesh.core.group.GroupShared
 import org.phonemesh.core.group.GroupStore
+import org.phonemesh.core.mail.Postman
 import org.phonemesh.core.session.KeyPairBytes
 import org.phonemesh.core.session.Ratchet
 import org.phonemesh.core.wire.Body
@@ -36,6 +38,7 @@ class AppGroupStore(
     private val myAccount: String get() = accounts.accountId.toString()
     internal val pictures = GroupPictures(history, rows)
     private val alerts = IncomingAlerts(history)
+    private val pairwise by lazy { Postman(accounts, AppMailStore(history, accounts)) }
     /** Signing keys made for a group whose first change is not committed yet. */
     private val pendingSigners = HashMap<String, ByteArray>()
 
@@ -62,7 +65,9 @@ class AppGroupStore(
 
     override fun sign(group: ByteArray, data: ByteArray): ByteArray {
         val g = hex(group)
-        val sealed = rows.group(g)?.signerSealed ?: pendingSigners[g] ?: error("no signing key for this group")
+        val row = rows.group(g)
+        check(row?.left != true) { "group signing key retired" }
+        val sealed = row?.signerSealed ?: pendingSigners[g] ?: error("no signing key for this group")
         val scalar = checkNotNull(vault.open(sealed, signerLabel(g))) { "the group signing key cannot be opened" }
         return try { P256.sign(P256.privateKey(scalar), data) } finally { scalar.fill(0) }
     }
@@ -122,9 +127,15 @@ class AppGroupStore(
         }
         if (change.dropInvitation) rows.dropInvitation(g)
         if (change.deleted) { rows.deleteGroup(g); pendingSigners.remove(g) }
+        val wasLeft = rows.group(g)?.left
         change.saved?.let { save(g, it) }
-        val chat = rows.group(g)?.chatId
-        for ((to, body) in change.private) rows.addPrivate(to.toString(), body.kind, vault.seal(body.bytes, privateLabel(to.toString(), body.kind)), now())
+        val row = rows.group(g)
+        val chat = row?.chatId
+        if (row?.left == true && wasLeft != true) sealWaitingKeys(change.group)
+        for ((to, body) in change.private) {
+            if (row?.left == true && body.kind == GroupControl.KEY) sealForDeparture(to, body)
+            else rows.addPrivate(to.toString(), body.kind, vault.seal(body.bytes, privateLabel(to.toString(), body.kind)), now())
+        }
         var named = false
         for (p in change.packets) {
             val id = if (p.retryEnvelope) {
@@ -143,6 +154,28 @@ class AppGroupStore(
         for (e in change.events) event(g, chat, e)
     }
 
+    private fun sealForDeparture(to: AccountId, body: Body.Group) {
+        val at = now()
+        val out = checkNotNull(pairwise.send(to, body, null, at)) { "private send window full" }
+        // The group transaction kept the initial packet without pushing it. Wake the normal mail sender.
+        history.updateOutbox(out.outboxId, 0, at, Postman.Status.WAITING.name)
+    }
+
+    private fun sealWaitingKeys(group: ByteArray) {
+        for (row in rows.privates()) {
+            if (row.kind != GroupControl.KEY) continue
+            val bytes = checkNotNull(vault.open(row.sealed, privateLabel(row.accountId, row.kind)))
+            try {
+                val key = checkNotNull(GroupKey.decode(bytes))
+                val matches = try { key.group.contentEquals(group) } finally { key.wipe() }
+                if (!matches) continue
+                val body = Body.Group(row.kind, bytes)
+                try { sealForDeparture(AppMailStore.idOf(row.accountId), body) } finally { body.wipe() }
+                rows.dropPrivate(row.id)
+            } finally { bytes.fill(0) }
+        }
+    }
+
     private fun save(g: String, s: GroupStore.Saved) {
         val existing = rows.group(g)
         val member = GroupMember.decode(me, s.signer, { error("not for signing") }, s.group, s.state) ?: error("bad state")
@@ -150,7 +183,8 @@ class AppGroupStore(
         val looks = list?.let { GroupStore.Draft(it.name, it.colour, it.avatar, it.recentForNew) } ?: s.draft ?: error("a group without a name")
         val chatId = existing?.chatId ?: history.privateGroupChat(g, looks.name).id
         if (existing != null && existing.name != looks.name) history.renameChat(chatId, looks.name)
-        val signerSealed = existing?.signerSealed ?: pendingSigners.remove(g) ?: error("no signing key for this group")
+        val signerSealed = if (member.gone) ByteArray(0) else
+            existing?.signerSealed ?: pendingSigners.remove(g) ?: error("no signing key for this group")
         val waiting = member.waitingOn()?.let { AccountId.of(it).toString() }
         rows.putGroup(GroupRows.GroupRow(
             g, chatId, vault.seal(s.state, stateLabel(g)), s.signer, signerSealed, encodeInvited(s.invited), s.receiptDue, s.profileDue,

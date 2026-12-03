@@ -60,7 +60,9 @@
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupHandoverTest.kt": "Exercise pending departures and a lost successor rotation on the same mixed-route handover as the frozen tests.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupMembersTest.kt": "Check the sender of a queued body against the accepted handover roster before releasing the body.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupBoxStateTest.kt": "Round-trip a member with enough rotations to exceed the historical count and outer frame.",
-    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupVersionCompatTest.kt": "Require each relayed control to advance the frozen reader exactly once while producing neither events nor receipts."
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupVersionCompatTest.kt": "Require each relayed control to advance the frozen reader exactly once while producing neither events nor receipts.",
+    "android/app/src/androidTest/java/org/phonemesh/app/GroupEnvelopeStorageTest.kt": "Exercise mixed-route departure and retirement against the real Vault, SQLite and paired contact session.",
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupAnnounceTest.kt": "Extension 5 now frames large box-key ledgers; retain the unknown-extension refusal using reserved value 255."
   },
   "review_fixes": [
     "core:org.phonemesh.core.group.GroupHandoverTest#aMemberWhoAlreadyLeftCannotBeChosen",
@@ -68,6 +70,9 @@
     "core:org.phonemesh.core.group.GroupMembersTest#handoverDiscardsQueuedBodiesFromTheRetiringIssuer",
     "core:org.phonemesh.core.group.GroupHandoverTest#idleRestartRetiresOldRadioAndHubReaders",
     "core:org.phonemesh.core.group.GroupBoxStateTest#aLongRotationHistorySurvivesMemberReload",
-    "core:org.phonemesh.core.group.GroupReaderRetentionTest#aLegacyGapKeepsOnlyItsOneUseMaterialOnResave"
+    "core:org.phonemesh.core.group.GroupReaderRetentionTest#aLegacyGapKeepsOnlyItsOneUseMaterialOnResave",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#departureCommitsTheRecipientsPairwiseCiphertext",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#fullPrivateWindowKeepsTheAdminAndAllOutboxesUnchanged",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#reopenedDepartedGroupRefusesToSign"
   ]
 }

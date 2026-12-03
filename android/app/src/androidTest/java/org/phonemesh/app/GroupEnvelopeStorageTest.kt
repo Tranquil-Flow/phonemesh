@@ -33,7 +33,7 @@ class GroupEnvelopeStorageTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val core get() = TestCore.core
     private val work get() = File(context.noBackupFilesDir, "group-box-export-test")
-    private class Fixture(val group: ByteArray, val post: GroupPost, val esi: GroupMember, val now: Long)
+    private class Fixture(val group: ByteArray, val post: GroupPost, val esi: GroupMember, val now: Long, val bea: PersonFixture.Bea)
 
     @After fun tearDown() { work.deleteRecursively(); TestCore.uninstall() }
 
@@ -63,7 +63,65 @@ class GroupEnvelopeStorageTest {
                 saved = GroupStore.Saved(group, member.encode(), member.mySigner, profileDue = now))))
             val announcement = esi.makeAndAnnounceBoxKey(now).second
             assertTrue(post.receive(announcement.packet, now))
-            Fixture(group, post, esi, now)
+            Fixture(group, post, esi, now, bea)
+        }
+    }
+
+    private fun successor(f: Fixture) = org.phonemesh.core.account.AccountId.of(
+        f.esi.roster!!.members.single { it.signer.contentEquals(f.esi.mySigner) }.identity)
+
+    @Test fun departureCommitsTheRecipientsPairwiseCiphertext() {
+        val f = prepare()
+        TestCore.onMain {
+            val before = core.history.outbox(f.bea.account).map { it.id }.toSet()
+            assertTrue(f.post.leave(f.group, successor(f), f.now))
+            val reopened = AppGroupStore(core.history, core.accounts, Vault())
+            assertTrue("no recoverable key in the private queue", reopened.privates().none {
+                it.third.kind == org.phonemesh.core.group.GroupControl.KEY
+            })
+            val sent = core.history.outbox(f.bea.account).filter { it.id !in before }
+            assertEquals(1, sent.size)
+            val epoch = LongArray(1)
+            val receiver = org.phonemesh.core.mail.Postman(f.bea.keys, f.bea.store, groups =
+                org.phonemesh.core.mail.Postman.GroupInbox { _, body, _ ->
+                    val key = GroupKey.decode(body.bytes)
+                    epoch[0] = key?.epoch ?: 0L
+                    key?.group?.contentEquals(f.group) == true
+                })
+            receiver.receive(sent.single().packet, f.now)
+            assertEquals("contact opens the next epoch", 2L, epoch[0])
+        }
+    }
+
+    @Test fun fullPrivateWindowKeepsTheAdminAndAllOutboxesUnchanged() {
+        val f = prepare()
+        TestCore.onMain {
+            val to = AppMailStore.idOf(f.bea.account)
+            val groupBody = org.phonemesh.core.wire.Body.Group(org.phonemesh.core.group.GroupControl.ASK, byteArrayOf(1))
+            repeat(org.phonemesh.core.session.Ratchet.WINDOW) { core.postman.send(to, groupBody, null, f.now) }
+            assertTrue(core.postman.send(to, groupBody, null, f.now) == null)
+            val radio = core.groupStore.rows.outWaiting().map { it.id }
+            val privateRows = core.groupStore.rows.privates().map { it.id }
+            val pairwise = core.history.outbox(f.bea.account).map { it.id }
+            val saved = core.groupStore.saved(f.group)!!.state
+            assertFalse(f.post.leave(f.group, successor(f), f.now))
+            assertArrayEquals(saved, core.groupStore.saved(f.group)!!.state)
+            assertEquals(radio, core.groupStore.rows.outWaiting().map { it.id })
+            assertEquals(privateRows, core.groupStore.rows.privates().map { it.id })
+            assertEquals(pairwise, core.history.outbox(f.bea.account).map { it.id })
+        }
+    }
+
+    @Test fun reopenedDepartedGroupRefusesToSign() {
+        val f = prepare()
+        TestCore.onMain {
+            val data = byteArrayOf(1, 2, 3)
+            assertTrue(core.groupStore.sign(f.group, data).isNotEmpty())
+            assertTrue(f.post.leave(f.group, successor(f), f.now))
+            val reopened = AppGroupStore(core.history, core.accounts, Vault())
+            assertTrue("private signer retired", reopened.rows.group(AppGroupStore.hex(f.group))!!.signerSealed.isEmpty())
+            assertTrue(runCatching { reopened.sign(f.group, data) }.isFailure)
+            assertTrue(GroupPost(core.accounts.identity, reopened).tick(f.now + GroupMember.RETRY_FIRST_MS))
         }
     }
 

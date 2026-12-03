@@ -241,6 +241,7 @@ class History(context: Context, name: String?) : SQLiteOpenHelper(context, name,
         if (oldVersion < 24) IncomingAlerts.createTables(db)
         if (oldVersion < 25) {
             db.execSQL("CREATE TABLE IF NOT EXISTS group_departures (group_id TEXT PRIMARY KEY, sealed BLOB NOT NULL, signer BLOB NOT NULL)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS group_window_wait (outbox_id INTEGER PRIMARY KEY, account_id TEXT NOT NULL, tag BLOB NOT NULL, min_ack INTEGER NOT NULL)")
             if (!hasColumn(db, "group_outbox", "send_until")) {
                 db.execSQL("ALTER TABLE group_outbox ADD COLUMN send_until INTEGER")
             }

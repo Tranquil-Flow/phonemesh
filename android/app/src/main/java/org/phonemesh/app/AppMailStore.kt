@@ -3,6 +3,8 @@ package org.phonemesh.app
 import org.phonemesh.core.DeliveryStatus
 import org.phonemesh.core.account.AccountId
 import org.phonemesh.core.crypto.Bytes
+import org.phonemesh.core.group.GroupControl
+import org.phonemesh.core.group.GroupMember
 import org.phonemesh.core.mail.MailStore
 import org.phonemesh.core.mail.Postman
 import org.phonemesh.core.session.SessionState
@@ -140,7 +142,37 @@ class AppMailStore(private val history: History, private val store: AccountStore
         }
     }
 
+    /**
+     * A migrated key belonged to an admin that already left. Reserve its normal pairwise packet now.
+     * Hold the ciphertext until an authenticated receipt opens space in the preceding send window.
+     * The caller owns the transaction that removes the legacy Vault row.
+     */
+    internal fun keepPastWindow(to: AccountId, state: SessionState, body: Body.Group, at: Long) {
+        check(body.kind == GroupControl.KEY && history.writableDatabase.inTransaction())
+        val plain = Body.encode(body)
+        val sealed = try { Ratchet.seal(state, plain) } finally { plain.fill(0) }
+        val row = Postman.Outgoing(0, to, null, sealed.packet, sealed.chainTag, sealed.counter, sealed.code,
+            at, 0, at, Postman.Status.WAITING)
+        val id = checkNotNull(keep(to, sealed.state, row, expected = state)?.outboxId)
+        history.setOutboxState(id, WINDOW_WAIT)
+        history.writableDatabase.execSQL("INSERT INTO group_window_wait VALUES (?, ?, ?, ?)",
+            arrayOf<Any>(id, to.toString(), Ratchet.sendingTag(state), state.ns - Ratchet.WINDOW))
+    }
+
+    internal fun expireWindowWait(before: Long) {
+        val db = history.writableDatabase
+        db.execSQL("UPDATE outbox SET state = 'FAILED' WHERE state = ? AND created < ?", arrayOf<Any>(WINDOW_WAIT, before))
+        db.execSQL("DELETE FROM group_window_wait WHERE outbox_id NOT IN (SELECT id FROM outbox WHERE state = ?)", arrayOf<Any>(WINDOW_WAIT))
+    }
+
     override fun markDelivered(contact: AccountId, ack: Ack) {
+        val db = history.writableDatabase
+        val args = arrayOf<Any>(contact.toString(), ack.tag, ack.highest)
+        val ready = "SELECT outbox_id FROM group_window_wait WHERE account_id = ? AND tag = ? AND min_ack <= ?"
+        val horizon = System.currentTimeMillis() - GroupMember.KEEP_MS
+        db.execSQL("UPDATE outbox SET state = CASE WHEN created < ? THEN 'FAILED' ELSE 'WAITING' END " +
+            "WHERE state = '$WINDOW_WAIT' AND id IN ($ready)", arrayOf<Any>(horizon, *args))
+        db.execSQL("DELETE FROM group_window_wait WHERE outbox_id IN ($ready)", args)
         for (row in history.outbox(contact.toString())) {
             if (row.state !in OPEN) continue
             val tag = row.chainTag ?: continue
@@ -196,6 +228,7 @@ class AppMailStore(private val history: History, private val store: AccountStore
     )
 
     companion object {
+        private const val WINDOW_WAIT = "GROUP_WINDOW_WAIT"
         private val OPEN = setOf(Postman.Status.WAITING.name, Postman.Status.SENT.name, Postman.Status.HUB.name)
 
         fun idOf(hex: String): AccountId = AccountId.fromBytes(ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() })

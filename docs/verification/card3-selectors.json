@@ -58,7 +58,7 @@
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupRelayedPostTest.kt": "Inherited Ask/Leave delta (commit three, patch 58a3efb2): aLegacyNonContactAdminIsNotSentAnUnusableRelayedLeave now gives Esi a real epoch chain (Ama ticks but her box key never leaves her phone), so Esi holds a list and a writer and the test reaches the legacy-admin relayed-Leave path instead of leaving without a list.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupEnvelopeSealTest.kt": "anAdminThatLeavesSealsNoEnvelope pinned the old rule that a leaving last admin seals no envelope, which card 3 replaces; it now checks the narrower rule that still holds: no envelope to a member without a box key, none unless asked for.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupPostTest.kt": "theLastAdminCannotLeaveWhileAKeyWouldHaveNoWay used a group where Esi had announced a box key, which after card 3 is a valid way; it now stops before any box key is announced, so Esi's key truly has no way, and its assertions are unchanged.",
-    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupHandoverTest.kt": "Exercise pending departures and a lost successor rotation on the same mixed-route handover as the frozen tests.",
+    "android/core/src/test/kotlin/org/phonemesh/core/group/GroupHandoverTest.kt": "Exercise retirement, retry deadlines, persisted skipped keys, pending departures and successor rotation through handover.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupMembersTest.kt": "Check the sender of a queued body against the accepted handover roster before releasing the body.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupBoxStateTest.kt": "Round-trip a member with enough rotations to exceed the historical count and outer frame.",
     "android/core/src/test/kotlin/org/phonemesh/core/group/GroupVersionCompatTest.kt": "Require each relayed control to advance the frozen reader exactly once while producing neither events nor receipts.",
@@ -89,6 +89,8 @@
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#queuedHandoverRetriesExpireAtTheOriginalDeadline",
     "app:org.phonemesh.app.GroupStorageTest#aVersion24DepartureKeepsItsDeadlineAndRetiresItsSigner",
     "app:org.phonemesh.app.ListeningPermissionTest#listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes",
-    "app:org.phonemesh.app.GroupEnvelopeStorageTest#successorNoteCommitsWithTheDeparture"
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#successorNoteCommitsWithTheDeparture",
+    "app:org.phonemesh.app.GroupEnvelopeStorageTest#aLegacyDepartedKeyLeavesTheVaultQueueEvenWhenTheWindowIsFull",
+    "core:org.phonemesh.core.group.GroupHandoverTest#openingALegacyReaderDurablyRetiresItsSkippedSuccessor"
   ]
 }

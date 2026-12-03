@@ -385,6 +385,9 @@ class GroupMember(
     group: ByteArray,
     inviter: ByteArray? = null,
 ) {
+    internal var requiresReaderRewrite = false
+        private set
+
     private val me: ByteArray = me.copyOf()
     val mySigner: ByteArray = mySigner.copyOf()
     val group: ByteArray = group.copyOf()
@@ -1425,8 +1428,12 @@ class GroupMember(
                 require(w.size == 36)
                 return GroupWriter(group, epoch, me, w.copyOfRange(0, 32), ByteBuffer.wrap(w, 32, 4).int.toLong() and 0xFFFF_FFFFL, sign)
             }
+            var rewriteReaders = false
+            fun reader(epoch: Long) = GroupReader.decode(group, epoch, ByteBuffer.wrap(blob())).also {
+                if (it.discardedLegacySuccessor) rewriteReaders = true
+            }
             fun readers(into: MutableMap<List<Byte>, GroupReader>, epoch: Long) =
-                repeat(u8()) { val r = GroupReader.decode(group, epoch, ByteBuffer.wrap(blob())); into[r.identity.toList()] = r }
+                repeat(u8()) { val r = reader(epoch); into[r.identity.toList()] = r }
             require(u8() == STATE_VERSION)
             val state = State.entries[u8()]
             val epoch = u32()
@@ -1452,7 +1459,7 @@ class GroupMember(
                 val from = raw(P256.POINT)
                 val key = requireNotNull(GroupKey.decode(raw(GroupKey.SIZE)))
                 val at = b.long
-                val p = Pending(from, key, GroupReader.decode(group, key.epoch, ByteBuffer.wrap(blob())), at)
+                val p = Pending(from, key, reader(key.epoch), at)
                 repeat(u8()) { val i = u8(); p.parts[i] = blob() }
                 repeat(u8()) { val seq = u32(); p.buffered += seq to blob() }
                 require(p.buffered.size <= MAX_BUFFERED)
@@ -1571,6 +1578,7 @@ class GroupMember(
                 }
             } else if (m.roster != null && m.previous?.member(me) == null) m.joinedAt = m.epoch
             require(!b.hasRemaining())
+            m.requiresReaderRewrite = rewriteReaders
             m
         } catch (_: RuntimeException) { null }
     }

@@ -156,7 +156,10 @@ class GroupPost(
     private fun open(group: ByteArray): Open? {
         val saved = store.saved(group) ?: return null
         val m = GroupMember.decode(me, saved.signer, { store.sign(group, it) }, group, saved.state) ?: return null
-        return Open(saved, m)
+        val opened = Open(saved, m)
+        // Rewrite legacy skipped keys before exposing this reader, even if the group stays idle.
+        if (m.requiresReaderRewrite && !store.commit(opened.change())) return null
+        return opened
     }
 
     private fun account(identity: ByteArray) = AccountId.of(identity)

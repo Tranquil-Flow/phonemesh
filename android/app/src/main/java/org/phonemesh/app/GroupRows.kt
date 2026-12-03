@@ -29,7 +29,7 @@ class GroupRows(private val history: History, private val now: () -> Long = Syst
         val seq: Long, val audience: Int, val created: Long, val airings: Int, val state: String, val sendUntil: Long?,
     )
 
-    class PrivateRow(val id: Long, val accountId: String, val kind: Int, val sealed: ByteArray)
+    class PrivateRow(val id: Long, val accountId: String, val kind: Int, val sealed: ByteArray, val at: Long)
 
     class Detached(val sealed: ByteArray, val signer: ByteArray)
 
@@ -125,7 +125,7 @@ class GroupRows(private val history: History, private val now: () -> Long = Syst
     })
 
     fun privates(): List<PrivateRow> = db.query("group_private_out", null, null, null, null, null, "id").use { c ->
-        buildList { while (c.moveToNext()) add(PrivateRow(c.getLong(0), c.getString(1), c.getInt(2), c.getBlob(3))) }
+        buildList { while (c.moveToNext()) add(PrivateRow(c.getLong(0), c.getString(1), c.getInt(2), c.getBlob(3), c.getLong(4))) }
     }
 
     fun dropPrivate(id: Long) { db.delete("group_private_out", "id = ?", arrayOf(id.toString())) }

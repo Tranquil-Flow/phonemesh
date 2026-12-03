@@ -18,6 +18,8 @@ class GroupReader(
     /** The chain position of the packet [open] last returned (not saved). */
     var lastOpened: Long = -1
         private set
+    internal var discardedLegacySuccessor = false
+        private set
     private val skipped = LinkedHashMap<Long, GroupCipher.MessageKey>()
     private var window: List<GroupCipher.Step>? = null
 
@@ -89,7 +91,7 @@ class GroupReader(
             repeat(b.get().toInt() and 0xFF) {
                 val seq = b.int.toLong() and 0xFFFF_FFFFL
                 r.skipped[seq] = GroupCipher.MessageKey(raw(32), raw(12), raw(8))
-                b.position(b.position() + RESERVED.size)
+                repeat(RESERVED.size) { if (b.get() != 0.toByte()) r.discardedLegacySuccessor = true }
             }
             require(r.skipped.size <= MAX_SKIPPED)
             return r

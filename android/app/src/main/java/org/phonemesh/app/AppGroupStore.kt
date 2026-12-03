@@ -38,9 +38,15 @@ class AppGroupStore(
     private val myAccount: String get() = accounts.accountId.toString()
     internal val pictures = GroupPictures(history, rows)
     private val alerts = IncomingAlerts(history)
-    private val pairwise by lazy { Postman(accounts, AppMailStore(history, accounts)) }
+    private val mail by lazy { AppMailStore(history, accounts) }
+    private val pairwise by lazy { Postman(accounts, mail) }
     /** Signing keys made for a group whose first change is not committed yet. */
     private val pendingSigners = HashMap<String, ByteArray>()
+
+    init {
+        // Pre-upgrade terminal groups may already have left private keys in the staging queue.
+        history.transaction { retireStagedKeys() }
+    }
 
     override fun groups(): List<ByteArray> = rows.groups().map { hexBytes(it.groupId) } + rows.detachedIds().map(::hexBytes)
 
@@ -146,7 +152,7 @@ class AppGroupStore(
         change.saved?.let { save(g, it) }
         val row = rows.group(g)
         val chat = row?.chatId
-        if (row?.left == true && wasLeft != true) sealWaitingKeys(change.group)
+        if (row?.left == true && wasLeft != true) retireStagedKeys(change.group)
         for ((to, body) in change.private) {
             if (row?.left == true && body.kind == GroupControl.KEY) sealForDeparture(to, body)
             else rows.addPrivate(to.toString(), body.kind, vault.seal(body.bytes, privateLabel(to.toString(), body.kind)), now())
@@ -176,16 +182,30 @@ class AppGroupStore(
         history.updateOutbox(out.outboxId, 0, at, Postman.Status.WAITING.name)
     }
 
-    private fun sealWaitingKeys(group: ByteArray) {
+    private fun retireStagedKeys(onlyGroup: ByteArray? = null) {
         for (row in rows.privates()) {
             if (row.kind != GroupControl.KEY) continue
-            val bytes = checkNotNull(vault.open(row.sealed, privateLabel(row.accountId, row.kind)))
+            val bytes = vault.open(row.sealed, privateLabel(row.accountId, row.kind)) ?: continue
             try {
-                val key = checkNotNull(GroupKey.decode(bytes))
-                val matches = try { key.group.contentEquals(group) } finally { key.wipe() }
-                if (!matches) continue
-                val body = Body.Group(row.kind, bytes)
-                try { sealForDeparture(AppMailStore.idOf(row.accountId), body) } finally { body.wipe() }
+                val key = GroupKey.decode(bytes) ?: continue
+                val id = try { key.group } finally { key.wipe() }
+                if (onlyGroup != null && !id.contentEquals(onlyGroup)) continue
+                val group = rows.group(hex(id))
+                if (group != null && !group.left) continue
+                val to = AppMailStore.idOf(row.accountId)
+                val state = accounts.session(to)
+                if (state == null || now() - row.at > GroupMember.KEEP_MS) {
+                    group?.let { history.addNote(it.chatId, GroupNotes.unreachable(listOf(row.accountId)), now()) }
+                } else {
+                    val body = Body.Group(row.kind, bytes)
+                    try {
+                        if (Ratchet.maySealNew(state, mail.lastAck(to))) {
+                            checkNotNull(pairwise.send(to, body, null, row.at))
+                        } else {
+                            mail.keepPastWindow(to, state, body, row.at)
+                        }
+                    } finally { body.wipe() }
+                }
                 rows.dropPrivate(row.id)
             } finally { bytes.fill(0) }
         }
@@ -336,6 +356,7 @@ class AppGroupStore(
      */
     fun prune(now: Long): Pruned = history.transaction {
         val horizon = now - GroupMember.KEEP_MS
+        mail.expireWindowWait(horizon)
         rows.pruneOut(now - OUT_KEEP_MS, now)
         val unsent = rows.expirePrivate(horizon)
         rows.expireHubOnly(horizon)

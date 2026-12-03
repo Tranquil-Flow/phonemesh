@@ -202,6 +202,27 @@ class GroupHandoverTest {
         assertTrue(w.yaw.member(w.g).roster!!.isAdmin(w.yaw.id))
     }
 
+    @Test fun openingALegacyReaderDurablyRetiresItsSkippedSuccessor() {
+        val w = world()
+        fun send(text: String): ByteArray = w.yaw.post.send(w.g,
+            listOf(Body.encode(Body.Text("fr", text)) to false), 1L, now)!!.single { !it.hubOnly }.sealed.packet
+        val missed = send("un")
+        assertTrue(w.esi.post.receive(send("deux"), now))
+        val code = GroupCipher.codeOf(missed)!!
+        val saved = w.esi.store.saved(w.g)!!
+        val legacy = saved.state.copyOf()
+        val at = (0..legacy.size - code.size).single { offset -> code.indices.all { legacy[offset + it] == code[it] } }
+        // Old reader records reserved 32 bytes immediately after the skipped code.
+        val marker = ByteArray(32) { (it + 1).toByte() }
+        marker.copyInto(legacy, at + code.size)
+        w.esi.store.saved[w.g.toList()] = GroupStore.Saved(w.g, legacy, saved.signer, saved.invited,
+            saved.receiptDue, saved.profileDue, saved.draft, saved.adminDue, saved.askedEpoch)
+        w.esi.reopen()
+        assertTrue(w.esi.member(w.g).canSend)
+        assertFalse("legacy material was removed from storage", contains(w.esi.store.saved(w.g)!!.state, marker))
+        assertTrue("the missed packet still opens", w.esi.post.receive(missed, now))
+    }
+
     @Test fun idleRestartRetiresOldRadioAndHubReaders() {
         val w = world()
         val p = w.esi

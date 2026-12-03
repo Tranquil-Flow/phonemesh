@@ -112,6 +112,34 @@ class GroupEnvelopeStorageTest {
         }
     }
 
+    @Test fun aLegacyDepartedKeyLeavesTheVaultQueueEvenWhenTheWindowIsFull() {
+        val f = prepare()
+        TestCore.onMain {
+            assertTrue(f.post.leave(f.group, successor(f), f.now))
+            val to = AppMailStore.idOf(f.bea.account)
+            val text = org.phonemesh.core.wire.Body.Text("fr", "Salut")
+            repeat(org.phonemesh.core.session.Ratchet.WINDOW) { core.postman.send(to, text, null, f.now) }
+            val original = core.history.outbox(f.bea.account)
+            val first = original.first { it.chainTag != null }
+            val state = core.accounts.session(to)!!
+            assertFalse(org.phonemesh.core.session.Ratchet.maySealNew(state, null))
+
+            val kind = org.phonemesh.core.group.GroupControl.KEY
+            val key = GroupKey(f.group, 2, ByteArray(32) { 7 }, ByteArray(16), ByteArray(16), 1, f.esi.mySigner)
+            core.groupStore.rows.addPrivate(f.bea.account, kind,
+                Vault().seal(key.encode(), "group-private:${f.bea.account}:$kind"), f.now)
+            val reopened = AppGroupStore(core.history, core.accounts, Vault())
+            assertTrue(reopened.rows.privates().none { it.kind == kind })
+            val migrated = core.history.outbox(f.bea.account).single { row -> original.none { it.id == row.id } }
+            assertTrue(core.postman.unsent().none { it.outboxId == migrated.id })
+            AppGroupStore(core.history, core.accounts, Vault())
+            assertEquals(original.size + 1, core.history.outbox(f.bea.account).size)
+            val mail = AppMailStore(core.history, core.accounts)
+            mail.markDelivered(to, org.phonemesh.core.wire.Ack(first.chainTag!!, first.counter!!, 0))
+            assertArrayEquals(migrated.packet, core.postman.unsent().single { it.outboxId == migrated.id }.packet)
+        }
+    }
+
     @Test fun reopenedDepartedGroupRefusesToSign() {
         val f = prepare()
         TestCore.onMain {

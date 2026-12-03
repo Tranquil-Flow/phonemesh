@@ -347,28 +347,37 @@ op 8 envelope sealed to that key, and anyone with neither stops the handover bef
 smallest change that does this reuses the existing old-chain path: `GroupMember.newEpoch(leaving = true,
 envelopeFor = …)` seals the envelopes on the leaver's own radio chain of the epoch it still holds, which every member
 reads, before it drops that chain. The new list still travels on the leaver's chain of the new epoch, and the
-receivers' rule for a list from an admin who leaves with it (`rosterPart`) is unchanged.
+receivers accept that final roster from the retiring admin. They discard the issuer’s queued application messages when the accepted roster excludes the issuer.
 
 - **Exactly one successor.** The chosen member is the only one marked admin in the next list; a missing, absent or
-  self-named successor refuses the handover with nothing saved.
+  self-named successor refuses the handover with nothing saved. Authenticated pending departures are excluded.
+  For a non-contact successor, the admin requires a box-key announcement on the currently held epoch. This is the
+  epoch in which an envelope recipient rotates. If that announcement was lost, departure waits.
 - **The departed state holds no group secret.** After `removed(LEFT)` the leaver keeps no key, chain, writer, box key
   or epoch copy. What it keeps is a *departure*: the envelope packets and list packets exactly as they went on air,
   their send time and an airing count. These are ciphertext already broadcast; they let it air them again and give
-  nothing that was not on air.
+  nothing that was not on air. The Android store retires the group signing scalar and seals contact-bound keys
+  through their pairwise sessions in the same transaction. A full private send window refuses a new handover.
+  On upgrade, a staged key from an earlier departure becomes a recipient-encrypted packet. If the contact
+  window is full, an authenticated receipt must open a slot before transmission. An expired key or a key with
+  no remaining session is retired. A surviving chat records the unreachable recipient.
 - **Identical-byte, bounded retries.** The member-side recovery seam (an envelope-derived pending key asks its
   issuer by op 10) cannot help here, because the issuer has left and reads nothing. So the leaver re-airs its kept
   bytes itself, on the same +10/+60 minute schedule and `MAX_RETRIES` = 2 bound as an admin's own retries (G3i), with
   the same late-wake collapse. It cannot hear an acknowledgement, so it airs both rounds unless the copy expires
   first. Envelope retries rearm their existing outbox row (`retryEnvelope`), as G3i retries do. The copy goes after
-  the last airing or after `KEEP_MS`, whichever is first, and the expiry is saved by the normal tick.
-- **Saved format.** No new extension version: a gone member's save may end, after the version 4 kept-envelope list,
+  the last airing or after `KEEP_MS`, whichever is first, and the expiry is saved by the normal tick. Each queued
+  envelope and roster part carries the original transmission deadline. Deleting the local chat detaches its pending
+  ciphertext retry state. The radio and hub check the deadline again when dispatching queued work.
+- **Saved format.** A gone member’s save may end, after the kept-envelope list,
   with the departure (`at`, airings, envelopes with their positions, list packets). Only a gone member writes it and
-  only a gone member may read it back, so every other save is byte-for-byte as before; decode refuses a departure
+  only a gone member may read it back. Extension 5 uses a 32-bit box ledger length and a versioned wide claim count
+  for histories over 255 keys. Smaller ledgers keep their previous encoding. Decode refuses a departure
   on an active member, with an epoch copy or kept envelopes, or with malformed packets.
 - **Words.** The leave dialog says the next admin need not be a contact; after a handover the chat notes "The group
   goes to …" while the copy may still be on air; a refused handover shows "Cannot hand over now. Try again later."
   (French alongside; both within `CopyRules`). The note appears only when leaving really hands the group over
-  (`GroupPost.handsOver`, the same rule `leave` follows): in a group of two the dialog still names the other person,
+  (the successor is recorded in the same transaction as departure): in a group of two the dialog still names the other person,
   but their group ends (G4), so no note says it goes to them. The illustrated help scene and the screenshot states of
   the refusal dialog and the note await owner mockup review; the existing last-admin leave capture
   (`V012ReleaseScreensTest`, `08-last-admin-leave`) already shows the new hint line.

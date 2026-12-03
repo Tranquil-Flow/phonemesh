@@ -173,6 +173,9 @@ class ListeningPermissionTest {
         assertNotNull(Views.withText(screen, "Running, without a notification."))
         assertTrue(host.updates.isEmpty())
         // Later the person allows notifications in Android's settings and comes back to the app.
+        Views.finish(screen)
+        Views.waitUntil { screen.isDestroyed }
+        opened.remove(screen)
         allow(host)
         val again = open()
         assertEquals("the notification is posted again once", listOf(true), host.updates.toList())

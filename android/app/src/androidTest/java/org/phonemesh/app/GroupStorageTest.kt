@@ -62,7 +62,7 @@ class GroupStorageTest {
             val upgraded = History(context, OLD)
             try {
                 val db = upgraded.readableDatabase
-                assertEquals(History.VERSION, db.version)
+                assertEquals(25, db.version)
                 assertTrue(tables(db).containsAll(groupTables))
                 assertTrue(columns(db, "messages").contains("shared_by"))
                 val chat = upgraded.chats().single { it.name == "Kofi" }
@@ -97,7 +97,7 @@ class GroupStorageTest {
         repeat(2) {
             History(context, OLD).use { history ->
                 val db = history.writableDatabase
-                assertEquals(History.VERSION, db.version)
+                assertEquals(25, db.version)
                 assertTrue(GroupRows(history).group(g)!!.signerSealed.isEmpty())
                 db.rawQuery("SELECT send_until FROM group_outbox ORDER BY id", null).use { c ->
                     assertEquals(2, c.count)

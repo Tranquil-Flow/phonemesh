@@ -210,7 +210,7 @@ class IncomingAlertsTest {
         history.writableDatabase.version = 23
         history.close()
         val reopened = History(context, A).also { opened += it }
-        assertEquals(History.VERSION, reopened.readableDatabase.version)
+        assertEquals(25, reopened.readableDatabase.version)
         assertEquals(listOf("message_id", "chat_id", "committed"), columns(reopened.readableDatabase, "incoming_alerts"))
         assertEquals(1, checkNotNull(reopened.chat(chat.id)).unread)
         assertTrue(IncomingAlerts(reopened).take().isEmpty())

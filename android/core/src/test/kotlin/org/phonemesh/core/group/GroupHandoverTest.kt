@@ -78,6 +78,7 @@ class GroupHandoverTest {
     }
 
     private val phones = ArrayList<Phone>()
+    private val heldAnnouncements = ArrayList<GroupPost.Packet>()
     private var now = 1_000_000L
 
     /** Private bodies (reliable) and group packets to every other phone, until nothing moves. */
@@ -131,7 +132,10 @@ class GroupHandoverTest {
         repeat(2) {
             now += 61_000
             for (p in phones) assertTrue(p.post.tick(now))
-            if (withholdLastAnnouncement) yaw.store.packets.removeAll { it.op == GroupBoxKey.OP }
+            if (withholdLastAnnouncement) {
+                heldAnnouncements += yaw.store.packets.filter { it.op == GroupBoxKey.OP }
+                yaw.store.packets.removeAll { it.op == GroupBoxKey.OP }
+            }
             settle()
         }
         val list = ama.member(g).roster!!
@@ -160,6 +164,13 @@ class GroupHandoverTest {
 
     @Test fun aMemberWhoAlreadyLeftCannotBeChosen() {
         val w = world()
+        val abla = Phone("Abla")
+        phones += abla
+        w.ama.know(abla); abla.know(w.ama)
+        assertTrue(w.ama.post.invite(w.g, listOf(abla.account), now))
+        settle()
+        assertTrue(abla.post.join(abla.store.invitations().single(), now))
+        settle(); tickAll(); tickAll()
         assertTrue(w.esi.post.leave(w.g, null, now))
         settle()
         assertTrue(w.ama.member(w.g).leaving().any { it.contentEquals(w.esi.id) })
@@ -167,6 +178,13 @@ class GroupHandoverTest {
         val commits = w.ama.store.commits.size
         assertFalse("a pending departure cannot inherit the group", w.ama.post.leave(w.g, w.esi.account, now))
         assertEquals(commits, w.ama.store.commits.size)
+        assertTrue("handover can still reach the remaining two", w.ama.post.leave(w.g, w.yaw.account, now))
+        settle()
+        for (p in listOf(w.yaw, abla)) {
+            val roster = p.member(w.g).roster!!
+            assertNull(roster.member(w.esi.id))
+            assertTrue(roster.isAdmin(w.yaw.id))
+        }
     }
 
     @Test fun aHandoverWaitsForTheSuccessorsCurrentEpochAnnouncement() {
@@ -178,6 +196,10 @@ class GroupHandoverTest {
         w.ama.reopen()
         assertFalse("wait for a key confirmed in the held epoch", w.ama.post.leave(w.g, w.yaw.account, now))
         assertEquals(GroupMember.State.ACTIVE, w.ama.member(w.g).state)
+        assertTrue(w.ama.post.receive(heldAnnouncements.single().sealed.packet, now))
+        assertTrue(w.ama.post.leave(w.g, w.yaw.account, now))
+        settle()
+        assertTrue(w.yaw.member(w.g).roster!!.isAdmin(w.yaw.id))
     }
 
     @Test fun idleRestartRetiresOldRadioAndHubReaders() {

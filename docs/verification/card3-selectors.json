@@ -41,7 +41,8 @@
       "app:org.phonemesh.app.ListeningPermissionTest#permissionLaterAllow"
     ],
     "permission-alerts-optin-separate": [
-      "app:org.phonemesh.app.ListeningPermissionTest#permissionAlertsOptInSeparate"
+      "app:org.phonemesh.app.ListeningPermissionTest#permissionAlertsOptInSeparate",
+      "app:org.phonemesh.app.ListeningPermissionTest#listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes"
     ],
     "journey-emulator-kofi-esi-yaw": [
       "app:org.phonemesh.app.GroupHandoverJourneyTest#journeyKofiRemovesYawAddsRestylesAndHandsOverToNonContactEsi"
@@ -70,7 +71,9 @@
     "android/app/src/androidTest/java/org/phonemesh/app/AccountsFlowTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
     "android/app/src/androidTest/java/org/phonemesh/app/MailPersistenceTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
     "android/app/src/androidTest/java/org/phonemesh/app/ArchiveImportTest.kt": "Check the current History schema after upgrading, while retaining the existing data and migration assertions.",
-    "android/app/src/androidTest/java/org/phonemesh/app/GroupStorageTest.kt": "Check schema 25 and repeat the departure migration with real v24 waiting rows and a retired signer."
+    "android/app/src/androidTest/java/org/phonemesh/app/GroupStorageTest.kt": "Check schema 25 and repeat the departure migration with real v24 waiting rows and a retired signer.",
+    "android/app/src/androidTest/java/org/phonemesh/app/ListeningPermissionTest.kt": "Observe the request arguments selected by Settings and disable listening while Alerts remains enabled.",
+    "android/app/src/androidTest/java/org/phonemesh/app/AlertSettingsTest.kt": "Capture Alerts permission requests at the shared Android request boundary."
   },
   "review_fixes": [
     "core:org.phonemesh.core.group.GroupHandoverTest#aMemberWhoAlreadyLeftCannotBeChosen",
@@ -84,6 +87,7 @@
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#reopenedDepartedGroupRefusesToSign",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#deletingTheChatPreservesOfflineHandoverDelivery",
     "app:org.phonemesh.app.GroupEnvelopeStorageTest#queuedHandoverRetriesExpireAtTheOriginalDeadline",
-    "app:org.phonemesh.app.GroupStorageTest#aVersion24DepartureKeepsItsDeadlineAndRetiresItsSigner"
+    "app:org.phonemesh.app.GroupStorageTest#aVersion24DepartureKeepsItsDeadlineAndRetiresItsSigner",
+    "app:org.phonemesh.app.ListeningPermissionTest#listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes"
   ]
 }

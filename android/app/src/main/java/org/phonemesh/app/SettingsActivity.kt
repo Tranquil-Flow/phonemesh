@@ -193,7 +193,7 @@ class SettingsActivity : ScreenActivity() {
 
     private fun setAlerts(on: Boolean) {
         core.setNewMessageAlerts(on)
-        if (on && core.access.alertPermissionMissing()) askPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+        if (on && core.access.alertPermissionMissing()) requestNotificationPermission(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_ALERTS)
         renderAlerts()
     }
 
@@ -228,7 +228,7 @@ class SettingsActivity : ScreenActivity() {
     private fun setListening(on: Boolean) {
         core.setHubRoaming(on)
         if (on && core.settings.hubRoaming && core.access.alertPermissionMissing()) {
-            askListeningPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            requestNotificationPermission(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_LISTENING)
         }
         renderListening()
     }
@@ -478,11 +478,8 @@ class SettingsActivity : ScreenActivity() {
     // Test hook
     internal val licencesDialogForTest: AlertDialog? get() = licencesDialog?.takeIf { it.isShowing }
 
-    /** Asks Android for one permission for Alerts; tests replace it so no system dialog opens. */
-    internal var askPermission: (String) -> Unit = { requestPermissions(arrayOf(it), REQUEST_ALERTS) }
-
-    /** The same for Keep listening, with its own request, so its answer never stands for the Alerts opt-in. */
-    internal var askListeningPermission: (String) -> Unit = { requestPermissions(arrayOf(it), REQUEST_LISTENING) }
+    /** Tests capture the same permissions and request code supplied to Android. */
+    internal var requestNotificationPermission: (Array<String>, Int) -> Unit = ::requestPermissions
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)

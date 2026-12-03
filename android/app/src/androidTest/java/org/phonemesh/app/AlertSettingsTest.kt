@@ -59,7 +59,7 @@ class AlertSettingsTest {
         TestCore.access.alertPermission = false
         val screen = open()
         val asked = ArrayList<String>()
-        TestCore.onMain { screen.askPermission = { asked += it } }
+        TestCore.onMain { screen.requestNotificationPermission = { permissions, _ -> asked += permissions.single() } }
         Views.tap(screen, "new_message_alerts")
         assertTrue(TestCore.core.settings.newMessageAlerts)
         assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), asked.toList())

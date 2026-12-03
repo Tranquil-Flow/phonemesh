@@ -64,8 +64,7 @@ class ListeningPermissionTest {
         val screen: SettingsActivity = Views.start(SettingsActivity::class.java)
         opened += screen
         TestCore.onMain {
-            screen.askPermission = { asked += Pair(it, SettingsActivity.REQUEST_ALERTS) }
-            screen.askListeningPermission = { asked += Pair(it, SettingsActivity.REQUEST_LISTENING) }
+            screen.requestNotificationPermission = { permissions, code -> asked += permissions.single() to code }
         }
         return screen
     }
@@ -196,6 +195,22 @@ class ListeningPermissionTest {
         assertFalse(core.settings.hubRoaming)
         assertFalse(core.settings.newMessageAlerts)
         assertEquals("nothing asked on the way off", 2, asked.size)
+    }
+
+    @Test fun listeningOffPreservesEnabledAlertsAndUsesSeparatePlatformCodes() {
+        val host = setUp()
+        val screen = open()
+        Views.tap(screen, "new_message_alerts")
+        Views.tap(screen, "keep_listening")
+        assertEquals(listOf(alertsRequest(), listeningRequest()), asked.toList())
+        assertTrue(asked[0].second != asked[1].second)
+        serviceRuns(host)
+        Views.tap(screen, "keep_listening")
+        assertFalse(core.settings.hubRoaming)
+        assertTrue(core.settings.newMessageAlerts)
+        val alerts = Views.tagged(screen, "new_message_alerts") as Switch
+        assertTrue(TestCore.onMain { alerts.isChecked })
+        assertEquals(2, asked.size)
     }
 
     companion object {

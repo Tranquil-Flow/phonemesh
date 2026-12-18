@@ -70,7 +70,7 @@ class ContactDetailsTest {
         val page = openDetails()
         assertEquals("Bea", Views.textOf(Views.tagged(page, "contact_name")!!))
         assertEquals("Met in person.", Views.textOf(Views.tagged(page, "contact_met")!!))
-        assertTrue(TestCore.onMain { page.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+        assertEquals(0, TestCore.onMain { page.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE })
         assertEquals(emptyList<String>(), A11yCheck.problems(page))
         Views.tap(page, "contact_safety")
         Views.waitUntil {

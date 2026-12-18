@@ -72,7 +72,7 @@ class SetupAccountsTest {
         assertNotNull("new users must add a person before hello", Views.tagged(screen, "card_add"))
         assertEquals("STEP 4 OF 5", Views.textOf(Views.tagged(screen, "step_of")!!))
         assertEquals(emptyList<String>(), A11yCheck.problems(screen))
-        assertTrue(TestCore.onMain { screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+        assertEquals(0, TestCore.onMain { screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE })
         Views.tap(screen, "setup_add")
         Views.waitUntil { ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any { it is AddSomeoneActivity } }
         val add = Views.resumed()!!

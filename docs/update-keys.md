@@ -7,7 +7,11 @@ both public resources land together in their own tested commit.
 Hub pack updates (decisions 45, 61, 62, 70) are signed by two keys only the owner holds. This page is what the owner and the people who
 prepare the release do, in order, when the real keys exist. Everything that needs a private key is done by the owner, offline. Until then the app carries **TEST keys**, and a release build refuses them.
 
-## Where things stand until the real keys arrive
+**Status (18 Dec 2026, v0.1.2):** the owner's real keys are in. She made them and signed the baseline with
+`sign-baseline`; `android/core/src/main/resources/update/` holds her `public-keys.txt` and `baseline-catalog.pmup`, and
+release builds open updates. The sections below stay as the procedure, for a key rotation or a fresh fork.
+
+## Where things stood until the real keys arrived
 
 - `android/core/src/main/resources/update/public-keys.txt` holds TEST keys (`# status: TEST`). Their private parts follow from a public
   label, so anyone can sign with them.

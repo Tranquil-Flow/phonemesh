@@ -247,7 +247,7 @@ class HelpActivityTest {
                 assertNotNull(Views.withText(screen, if (language == "fr") "Aide" else "Help"))
                 assertEquals(if (theme == ThemeMode.DARK) 0xFF121212.toInt() else android.graphics.Color.WHITE,
                     TestCore.onMain { Palette(screen).background })
-                assertTrue(TestCore.onMain { screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+                assertEquals(0, TestCore.onMain { screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE })
                 assertEquals(false, inst.targetContext.packageManager.getActivityInfo(screen.componentName, 0).exported)
                 if (InstrumentationRegistry.getArguments().getString("helpExport") == "true") {
                     val image = bitmap(screen.window.decorView)

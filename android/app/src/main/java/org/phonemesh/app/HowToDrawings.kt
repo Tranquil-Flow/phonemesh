@@ -196,6 +196,78 @@ object HowToDrawings {
             k.fade(v["sound"]) { k.waves(c, 170f, 67f) }
             k.finger(c, 36f, 67f, v["finger.dx"], v["finger.dy"])
         },
+        // ---- Alerts and listening (v0.1.3)
+        "alert" to { c, k, v ->
+            k.radio(c, 182f, 20f, .7f)
+            val pulse = v["pulse"]
+            if (pulse > 0f && pulse < 1f) c.drawCircle(191f, 30f, 12f * (.4f + 1.4f * pulse), k.line(HowToKit.C.GREEN, 2.4f, 1f - pulse))
+            bigPhone(c, k, 60f, 8f, k.mix(HowToKit.C.PHONE, HowToKit.C.SCREEN, v["open"]))
+            k.fade(1f - v["open"]) { k.icon(c, R.drawable.ic_lock, 82f, 30f, 12f, HowToKit.C.SCREEN) }
+            k.fade(v["open"]) {
+                k.rect(c, 66f, 40f, 32f, 16f, 6f, HowToKit.C.MINT, stroke = 1.4f)
+                k.fitted(c, k.words.bonjour, 82f, 51f, 7.5f, 26f)
+                k.ticks(c, 92f, 64f)
+            }
+            c.save()
+            c.translate(0f, v["banner.dy"])
+            k.fade(v["banner"]) {
+                k.rect(c, 40f, 46f, 104f, 24f, 7f, HowToKit.C.WHITE, stroke = 1.6f)
+                k.icon(c, R.drawable.ic_chat, 53f, 58f, 11f, HowToKit.C.GREEN)
+                k.fitted(c, k.words.newMessage, 63f, 62f, 10f, 76f, align = Paint.Align.LEFT)
+            }
+            c.restore()
+            k.finger(c, 100f, 58f, v["finger.dx"], v["finger.dy"])
+        },
+        "keep" to { c, k, v ->
+            bigPhone(c, k, 30f, 8f, k.mix(HowToKit.C.PHONE, HowToKit.C.SCREEN, v["lit"]))
+            k.fade(1f - v["lit"]) { k.icon(c, R.drawable.ic_lock, 52f, 30f, 12f, HowToKit.C.SCREEN) }
+            k.fade(v["lit"]) {
+                k.rect(c, 36f, 36f, 32f, 18f, 5f, HowToKit.C.WHITE, stroke = 1.4f)
+                k.icon(c, R.drawable.ic_chat, 52f, 45f, 11f, HowToKit.C.GREEN)
+            }
+            k.rings(c, 174f, 52f, 40f, 2.2f)
+            k.radio(c, 160f, 34f, 1.1f, blink = true)
+            c.save()
+            c.translate(v["fly.dx"], v["fly.dy"])
+            k.fade(v["fly.alpha"]) {
+                k.rect(c, 124f, 52f, 24f, 16f, 4f, HowToKit.C.BUBBLE, stroke = 1.6f)
+                k.icon(c, R.drawable.ic_chat, 136f, 60f, 10f)
+            }
+            c.restore()
+            k.ok(c, 84f, 20f, v["ok"])
+        },
+        "paused" to { c, k, v ->
+            bigPhone(c, k, 30f, 8f, HowToKit.C.SCREEN)
+            k.fade(v["pause"]) { k.icon(c, R.drawable.ic_pause, 52f, 44f, 20f, HowToKit.C.ORANGE) }
+            k.ok(c, 52f, 44f, v["ok"])
+            k.fade(v["link"]) { k.dashed(c, 78f, 58f, 128f, 58f, HowToKit.C.GREEN, 2.4f, short = true) }
+            k.radio(c, 130f + v["radio.dx"], 38f, 1.1f, light = v["led"])
+            k.no(c, 104f, 46f, v["bad"])
+        },
+        "groupwait" to { c, k, v ->
+            groupAvatar(c, k, 34f, 28f, 26f)
+            for (i in 0 until 3) {
+                val x = 120f + i * 30f
+                c.drawLine(50f, 28f, x - 10f, 28f, k.line(HowToKit.C.INK, 1.2f, .25f))
+                personAvatar(c, k, x, 28f, 18f)
+                c.drawCircle(x, 28f, 12.5f, k.line(HowToKit.C.GREEN, 2.4f, v["ready"]))
+            }
+            k.bubble(c, 30f, 54f, 120f, k.words.bonjour, HowToKit.C.MINT)
+            k.fade(v["waiting"]) {
+                k.clock(c, 168f, 67f, 8f)
+                k.fitted(c, k.words.groupWaiting, 90f, 96f, 10f, 150f)
+            }
+            k.fade(v["sent"]) {
+                c.drawLine(161f, 67f, 173f, 67f, k.line(width = 2.4f))
+                c.drawLine(169f, 62f, 174f, 67f, k.line(width = 2.4f))
+                c.drawLine(169f, 72f, 174f, 67f, k.line(width = 2.4f))
+                k.fitted(c, k.words.sent, 90f, 96f, 10f, 150f)
+            }
+            k.fade(v["delivered"]) {
+                k.ticks(c, 168f, 67f)
+                k.fitted(c, k.words.delivered, 90f, 96f, 10f, 150f, HowToKit.C.GREEN)
+            }
+        },
         "bt" to { c, k, v ->
             k.phone(c, 40f, 40f)
             k.bluetoothSign(c, 132f, 36f, 1.2f, k.mix(HowToKit.C.GREY, HowToKit.C.BLUETOOTH, v["switch"]))
@@ -646,6 +718,13 @@ object HowToDrawings {
             k.fitted(c, label, x + 18f, row + 8.3f, 6.8f, width - 24f, align = Paint.Align.LEFT)
         }
         dialogCancel(c, k, x + width - 6f, y + 6f + items.size * 13.6f + 5.5f)
+    }
+
+    /** A bigger phone for the alert and listening pictures: 44 × 92, its screen [screen]. */
+    private fun bigPhone(c: Canvas, k: HowToKit, x: Float, y: Float, screen: Int) {
+        k.rect(c, x, y, 44f, 92f, 7f, HowToKit.C.PHONE)
+        k.rect(c, x + 4f, y + 8f, 36f, 72f, 2.5f, screen, stroke = 0f)
+        c.drawCircle(x + 22f, y + 86f, 2.4f, k.fill(HowToKit.C.BUTTON))
     }
 
     /** `Looks.avatar` for the group: a yellow rounded square with the people sign. */

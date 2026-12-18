@@ -68,8 +68,9 @@ class HelpActivityTest {
         val groups = listOf(
             listOf("download", "friend", "power", "close", "search", "pair", "hello"),
             listOf("cancel", "lock", "listen", "delivery", "failed", "arrive"),
+            listOf("alert", "keep", "paused"),
             listOf("hold", "reply", "react", "forward", "delete", "pin", "later", "later_pick"),
-            listOf("lost", "bt", "short", "notheard", "mic"),
+            listOf("lost", "bt", "short", "notheard", "mic", "groupwait"),
             listOf("allow", "dlfail", "damaged", "refused", "older", "space", "wait", "toolong", "playfail"),
             listOf("add_qr", "add_link", "add_accept", "same_picture"),
         )

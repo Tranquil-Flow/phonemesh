@@ -24,6 +24,8 @@ object HowTo {
         "hold" to R.string.howto_hold, "reply" to R.string.howto_reply, "react" to R.string.howto_react,
         "forward" to R.string.howto_forward, "delete" to R.string.howto_delete, "pin" to R.string.howto_pin,
         "later" to R.string.howto_later, "later_pick" to R.string.howto_later_pick,
+        "alert" to R.string.howto_alert, "keep" to R.string.howto_keep, "paused" to R.string.howto_paused,
+        "groupwait" to R.string.howto_groupwait,
     )
 
     fun sentence(scene: String): Int = requireNotNull(sentences[scene]) { "No sentence for how-to scene $scene" }

@@ -41,8 +41,9 @@ class HelpActivity : ScreenActivity() {
         val GROUPS: List<Pair<Int, List<String>>> = listOf(
             R.string.help_setup to listOf("download", "friend", "power", "close", "search", "pair", "hello"),
             R.string.help_talking to listOf("cancel", "lock", "listen", "delivery", "failed", "arrive"),
+            R.string.help_news to HowToScenes.NEWS,
             R.string.help_more to HowToScenes.MORE,
-            R.string.help_problems to listOf("lost", "bt", "short", "notheard", "mic"),
+            R.string.help_problems to listOf("lost", "bt", "short", "notheard", "mic", "groupwait"),
             R.string.help_rare to listOf("allow", "dlfail", "damaged", "refused", "older", "space", "wait", "toolong", "playfail"),
             R.string.add_title to HowToScenes.ACCOUNTS,
         )

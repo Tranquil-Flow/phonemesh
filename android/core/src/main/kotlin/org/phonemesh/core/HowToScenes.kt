@@ -113,7 +113,36 @@ object HowToScenes {
             "finger.dy" to "0:40 .3:40 .44:0 .48:2 .52:0 .64:40 1:40"),
     )
 
-    val PROBLEMS = listOf("bt", "short", "notheard", "mic")
+    /** Alerts and listening (v0.1.3, owner request 18 Dec 2026). */
+    val NEWS = listOf("alert", "keep", "paused")
+
+    private val news = listOf(
+        // The locked phone gets "New message" from the radio; a tap opens the chat.
+        scene("alert", 6f, .5f, mapOf("banner" to 1f, "finger.dx" to 0f),
+            "pulse" to "0:0 .05:0 .25:1 .97:1 1:0",
+            "banner" to "0:0 .24:0 .3:1 .6:1 .64:0 1:0",
+            "banner.dy" to "0:-14 .24:-14 .3:0 .64:0 .64:-14 1:-14",
+            "open" to "0:0 .6:0 .66:1 .96:1 1:0",
+            "finger.dx" to "0:40 .36:40 .46:0 .56:0 .66:40 1:40",
+            "finger.dy" to "0:40 .36:40 .46:0 .5:2 .54:0 .66:40 1:40"),
+        // The app is closed and the screen off; the radio still brings a message in and the phone lights up.
+        scene("keep", 6f, .8f, mapOf("lit" to 1f, "ok" to 1f),
+            "fly.dx" to "0:0 .15:0 .45:-80 .5:-80 .5:0 1:0",
+            "fly.dy" to "0:0 .15:0 .3:-10 .45:0 1:0",
+            "fly.alpha" to "0:0 .1:0 .15:1 .45:1 .5:0 1:0",
+            "lit" to "0:0 .48:0 .54:1 .96:1 1:0",
+            "ok" to OK70),
+        // The radio goes away: listening pauses. It comes back: listening starts again by itself.
+        scene("paused", 7f, .55f, mapOf("pause" to 1f, "radio.dx" to 56f),
+            "radio.dx" to "0:0 .2:0 .36:56 .6:56 .74:0 1:0",
+            "led" to "0:1 .2:1 .22:0 .72:0 .74:1 1:1",
+            "link" to "0:1 .2:1 .23:0 .74:0 .77:1 1:1",
+            "bad" to "0:0 .24:0 .3:1 .4:1 .44:0 1:0",
+            "pause" to "0:0 .4:0 .45:1 .74:1 .78:0 1:0",
+            "ok" to OK78),
+    )
+
+    val PROBLEMS = listOf("bt", "short", "notheard", "mic", "groupwait")
     val RARE = listOf("allow", "dlfail", "damaged", "refused", "older", "space", "wait", "toolong", "playfail")
 
     private val problems = listOf(
@@ -143,6 +172,12 @@ object HowToScenes {
             "keyboard" to "0:0 .51:0 .54:1 .97:1 1:0",
             "finger.dx" to "0:30 .3:30 .48:0 .56:0 .72:30 1:30",
             "finger.dy" to "0:40 .3:40 .48:0 .52:2 .56:0 .72:40 1:40"),
+        // Just after joining, a message waits (clock) until the group is ready, then goes out and is delivered.
+        scene("groupwait", 6f, .85f, mapOf("delivered" to 1f, "ready" to 1f),
+            "ready" to "0:0 .25:0 .35:1 .97:1 1:0",
+            "waiting" to "0:1 .4:1 .43:0 .97:0 1:1",
+            "sent" to "0:0 .4:0 .43:1 .66:1 .69:0 1:0",
+            "delivered" to "0:0 .66:0 .69:1 .97:1 1:0"),
     )
 
     private val rare = listOf(
@@ -321,9 +356,9 @@ object HowToScenes {
     val ACCOUNTS = AccountsHowToScenes.NAMES
 
     /** Scene lists in Help-page order. */
-    val groups: List<List<String>> get() = listOf(SETUP, TALKING, MORE, PROBLEMS, RARE, ACCOUNTS)
+    val groups: List<List<String>> get() = listOf(SETUP, TALKING, NEWS, MORE, PROBLEMS, RARE, ACCOUNTS)
 
-    val all: Map<String, HowToScene> = (setup + talking + more + problems + rare + AccountsHowToScenes.all).associateBy { it.name }
+    val all: Map<String, HowToScene> = (setup + talking + news + more + problems + rare + AccountsHowToScenes.all).associateBy { it.name }
 
     fun get(name: String): HowToScene = requireNotNull(all[name]) { "No how-to scene $name" }
 }

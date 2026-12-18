@@ -236,6 +236,10 @@
     <string name="howto_pin">Maintenez une discussion pour l\'épingler ou la supprimer.</string>
     <string name="howto_later">Touchez « Plus tard » pour l\'envoyer à l\'heure choisie.</string>
     <string name="howto_later_pick">Touchez l\'heure ou le calendrier pour choisir.</string>
+    <string name="howto_alert">Nouveau message ? Touchez-le pour l\'ouvrir.</string>
+    <string name="howto_keep">Restez à l\'écoute, même application fermée.</string>
+    <string name="howto_paused">Pas de radio ? L\'écoute attend, puis reprend.</string>
+    <string name="howto_groupwait">Vous venez d\'entrer ? Votre message attend, puis part.</string>
     <string name="howto_allow_button">Autoriser</string>
     <string name="note_close">Fermer</string>
     <string name="howto_on">ON</string>
@@ -248,6 +252,7 @@
     <string name="howto_msg_market8">Marché à 8 h</string>
     <string name="howto_msg_hello">Bonjour à tous</string>
     <string name="howto_msg_tomorrow">À demain</string>
+    <string name="help_news">Alertes et écoute</string>
     <string name="help_problems">Problèmes</string>
     <string name="help_rare">Problèmes rares</string>
     <!-- Radio region -->

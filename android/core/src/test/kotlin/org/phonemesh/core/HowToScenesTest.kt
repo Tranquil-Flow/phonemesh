@@ -77,9 +77,9 @@ class HowToScenesTest {
     }
 
     @Test fun theProblemScenesAreThere() {
-        assertEquals(listOf("bt", "short", "notheard", "mic"), HowToScenes.PROBLEMS)
+        assertEquals(listOf("bt", "short", "notheard", "mic", "groupwait"), HowToScenes.PROBLEMS)
         assertEquals(listOf("allow", "dlfail", "damaged", "refused", "older", "space", "wait", "toolong", "playfail"), HowToScenes.RARE)
-        assertEquals(listOf(HowToScenes.SETUP, HowToScenes.TALKING, HowToScenes.MORE, HowToScenes.PROBLEMS, HowToScenes.RARE, HowToScenes.ACCOUNTS), HowToScenes.groups)
+        assertEquals(listOf(HowToScenes.SETUP, HowToScenes.TALKING, HowToScenes.NEWS, HowToScenes.MORE, HowToScenes.PROBLEMS, HowToScenes.RARE, HowToScenes.ACCOUNTS), HowToScenes.groups)
     }
 
     @Test fun problemAndRareActionsMatchTheApprovedKeyframes() {
@@ -280,5 +280,31 @@ class HowToScenesTest {
                 }
             }
         }
+    }
+
+    @Test fun alertsAndListeningShowTheirStates() {
+        fun key(scene: String, track: String, t: Float, expected: Float) =
+            assertEquals("$scene.$track at $t", expected, HowToScenes.get(scene).value(track, t), 1e-4f)
+        assertEquals(listOf("alert", "keep", "paused"), HowToScenes.NEWS)
+        // The alert comes in on the locked phone, the finger taps it, then the chat is open.
+        key("alert", "banner", .45f, 1f)
+        key("alert", "finger.dx", .5f, 0f)
+        key("alert", "open", .8f, 1f)
+        key("alert", "banner", .8f, 0f)
+        // The message arrives while the screen is off, then the phone lights.
+        key("keep", "lit", .3f, 0f)
+        key("keep", "fly.alpha", .3f, 1f)
+        key("keep", "lit", .8f, 1f)
+        // The radio goes away and listening pauses; it comes back and listening is on again.
+        key("paused", "radio.dx", .5f, 56f)
+        key("paused", "pause", .5f, 1f)
+        key("paused", "pause", .9f, 0f)
+        key("paused", "ok", .9f, 1f)
+        key("paused", "link", .9f, 1f)
+        // A message just after joining waits, then goes once the group is ready.
+        key("groupwait", "waiting", .3f, 1f)
+        key("groupwait", "sent", .3f, 0f)
+        key("groupwait", "ready", .5f, 1f)
+        key("groupwait", "delivered", .85f, 1f)
     }
 }

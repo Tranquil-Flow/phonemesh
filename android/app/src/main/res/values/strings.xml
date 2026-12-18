@@ -239,6 +239,10 @@
     <string name="howto_pin">Hold a chat to pin or delete it.</string>
     <string name="howto_later">Tap “Later” and choose when it goes.</string>
     <string name="howto_later_pick">Tap the time or the calendar to choose.</string>
+    <string name="howto_alert">New message? Tap it to open it.</string>
+    <string name="howto_keep">Keep listening, even with the app closed.</string>
+    <string name="howto_paused">No radio? Listening waits, then starts again.</string>
+    <string name="howto_groupwait">Just joined? Your message waits, then goes.</string>
     <string name="howto_allow_button">Allow</string>
     <string name="note_close">Close</string>
     <string name="howto_on">ON</string>
@@ -252,6 +256,7 @@
     <string name="howto_msg_market8">Market at 8</string>
     <string name="howto_msg_hello">Hello everyone</string>
     <string name="howto_msg_tomorrow">See you tomorrow</string>
+    <string name="help_news">Alerts and listening</string>
     <string name="help_problems">Problems</string>
     <string name="help_rare">Rare problems</string>
     <!-- Radio region -->

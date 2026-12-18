@@ -967,7 +967,9 @@ class ConversationActivity : ScreenActivity() {
             val look = Looks.status(status, palette)
             line.addView(Looks.statusIcon(this, look).apply { tag = "status:${message.id}" })
             if (look.showLabel) {
-                val label = Ui.text(this, getString(look.label), look.color, bold = true).apply {
+                // A group post waiting for its group to be able to send is not waiting for a radio (v0.1.3 code 5).
+                val words = if (privateGroup && status == DeliveryStatus.QUEUED) R.string.group_waiting else look.label
+                val label = Ui.text(this, getString(words), look.color, bold = true).apply {
                     tag = "status_label:${message.id}"
                     setPadding(pad() / 4, 0, 0, 0)
                 }

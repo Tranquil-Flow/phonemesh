@@ -270,7 +270,8 @@ class HubScreenTest {
         assertTrue(r.wifi.leaves > wifiLeaves && r.ble.leaves > bleLeaves)
     }
 
-    @Test fun forgettingTheHubFromTheScreenStopsRoamingAndBothTransports() {
+    // v0.1.3 code 5 (owner, 18 Dec 2026): the hub was listening's last route, so listening pauses with the wish kept.
+    @Test fun forgettingTheHubFromTheScreenPausesRoamingAndClosesBothTransports() {
         val r = rig()
         activity = Views.start(HubActivity::class.java)
         enable(r)
@@ -282,12 +283,14 @@ class HubScreenTest {
         TestCore.onMain { dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
         inst.waitForIdleSync()
         assertNull(core.settings.hubCard)
-        assertFalse(core.settings.hubRoaming)
+        assertTrue("the wish stays", core.settings.hubRoaming)
+        assertTrue(TestCore.onMain { core.listeningPaused() })
         assertFalse(core.roamingActive)
         assertTrue(r.host.stops > stops)
         assertTrue("Wi-Fi closed", r.wifi.leaves > wifiLeaves)
         assertTrue("Bluetooth closed", r.ble.leaves > bleLeaves)
         Views.waitUntil { (Views.descendants(activity!!.window.decorView).firstOrNull { it.tag == "hub_state" } as TextView).text == words(R.string.hub_state_none) }
+        Views.waitUntil { (Views.descendants(activity!!.window.decorView).firstOrNull { it.tag == "roaming_state" } as TextView).text == words(R.string.roaming_paused) }
     }
 
     @Test fun lateCallbacksCannotRestoreADisabledService() {

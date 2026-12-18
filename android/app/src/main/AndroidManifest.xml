@@ -12,6 +12,8 @@
     <!-- Hub roaming (accounts decision 9), opt-in: a connectedDevice foreground service, with no time cap, holds the hub
          while no screen is open. Android 14 also wants CHANGE_WIFI_STATE (declared below) or a held Bluetooth permission. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Keep listening comes back after a phone restart when the person had it on (owner, 18 Dec 2026). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A local hub on its own Wi-Fi (accounts step 16): the app joins that one Wi-Fi by name and talks to the hub over
          HTTPS pinned to the hub's own key. Only what the calls need: requestNetwork, its callbacks, and the Wi-Fi
@@ -75,6 +77,13 @@
         <activity android:name=".PictureViewActivity" android:exported="false" />
         <activity android:name=".ConversationActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".PlannedReceiver" android:exported="false" />
+        <!-- Only the system's own broadcasts reach it: not exported. -->
+        <receiver android:name=".ListeningRestartReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".PlannedSendService" android:exported="false" android:foregroundServiceType="shortService" />
         <service android:name=".HubRoamingService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <provider android:name=".ShareProvider" android:authorities="${applicationId}.share"

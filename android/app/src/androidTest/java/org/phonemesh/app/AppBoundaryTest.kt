@@ -54,8 +54,10 @@ class AppBoundaryTest {
             // foreground service. The notification permission is asked for only by the opt-in new-message alerts switch
             // in Settings (v0.1.3 N2), never at start-up.
             Manifest.permission.USE_EXACT_ALARM,Manifest.permission.FOREGROUND_SERVICE,Manifest.permission.POST_NOTIFICATIONS,
-            // Opt-in hub/radio roaming uses the approved connected-device foreground service.
-            Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,Manifest.permission.CAMERA)
+            // Opt-in hub/radio roaming uses the approved connected-device foreground service, and comes back after a phone
+            // restart when the person had it on (owner, 18 Dec 2026).
+            Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,Manifest.permission.CAMERA,
+            Manifest.permission.RECEIVE_BOOT_COMPLETED)
         if(Build.VERSION.SDK_INT<=32) expected+=Manifest.permission.SCHEDULE_EXACT_ALARM
         // Legacy radio permissions are declared with maxSdkVersion and only requested on old Android.
         if(Build.VERSION.SDK_INT<=30) expected+=listOf(Manifest.permission.BLUETOOTH,
@@ -87,5 +89,19 @@ class AppBoundaryTest {
             assertTrue(reason.contains("permission",ignoreCase=true))
             assertThrows(IllegalStateException::class.java) { transport.send("hello","!12345678",0) }
         } finally { transport.close() }
+    }
+
+    // Review (GLM-5.3, 18 Dec): the restart receiver is registered, private, and hears only a restart and an update.
+    @Test fun restartReceiverIsPrivateAndHearsOnlyBootAndAppUpdate() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val pm=context.packageManager
+        val name=android.content.ComponentName(context,ListeningRestartReceiver::class.java)
+        assertFalse("not exported",pm.getReceiverInfo(name,0).exported)
+        for (action in listOf(android.content.Intent.ACTION_BOOT_COMPLETED,android.content.Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            val found=pm.queryBroadcastReceivers(android.content.Intent(action).setPackage(context.packageName),0)
+            assertEquals(action,listOf(name.className),found.map { it.activityInfo.name })
+        }
+        val other=pm.queryBroadcastReceivers(android.content.Intent(android.content.Intent.ACTION_PACKAGE_ADDED).setPackage(context.packageName),0)
+        assertTrue(other.none { it.activityInfo.name==name.className })
     }
 }

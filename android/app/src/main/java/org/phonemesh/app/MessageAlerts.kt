@@ -35,7 +35,9 @@ interface AlertHost {
 /**
  * Android's notifications for new-message alerts: one channel ([CHANNEL], Android's default importance, so the person's
  * own sound setting applies) and one alert ([ALERT_ID]). The alert names nobody and holds no words: a generic title and
- * line, hidden on the lock screen with no public copy. A tap opens the chat list, with the chat above it when the alert
+ * line. On the lock screen it shows as that same generic "New message" (owner, 18 Dec 2026: a locked phone must show that
+ * something arrived; v0.1.3 code 4 hid it entirely). The notification's own visibility decides this: Android ignores a
+ * lock-screen choice an app makes on its channel (the person's phone setting applies there). A tap opens the chat list, with the chat above it when the alert
  * is for one chat; the chat screen is not exported, so only this app's own immutable intent can open it.
  */
 class SystemAlertHost(private val app: Context) : AlertHost {
@@ -52,10 +54,10 @@ class SystemAlertHost(private val app: Context) : AlertHost {
     }
 
     override fun prepare(words: Context) {
+        // Android sets a new channel's lock-screen choice from the person's own setting, whatever an app asks, so none is
+        // asked here; the alert's own visibility and public copy (see build) decide what the lock screen shows.
         manager?.createNotificationChannel(
-            NotificationChannel(CHANNEL, words.getString(R.string.alerts_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
-                lockscreenVisibility = Notification.VISIBILITY_SECRET
-            },
+            NotificationChannel(CHANNEL, words.getString(R.string.alerts_channel), NotificationManager.IMPORTANCE_DEFAULT),
         )
     }
 
@@ -73,7 +75,16 @@ class SystemAlertHost(private val app: Context) : AlertHost {
         .setContentTitle(words.getString(if (alert.messages > 1) R.string.alert_new_messages else R.string.alert_new_message))
         .setContentText(words.getString(R.string.alert_open_to_read))
         .setCategory(Notification.CATEGORY_MESSAGE)
-        .setVisibility(Notification.VISIBILITY_SECRET)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        // The lock screen's copy: the same generic words, no count, and no tap of its own beyond unlocking.
+        .setPublicVersion(
+            Notification.Builder(app, CHANNEL)
+                .setSmallIcon(R.drawable.ic_chat)
+                .setContentTitle(words.getString(if (alert.messages > 1) R.string.alert_new_messages else R.string.alert_new_message))
+                .setContentText(words.getString(R.string.alert_open_to_read))
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .build(),
+        )
         .setNumber(alert.messages)
         .setAutoCancel(true)
         // Narrowing after a read is quiet; only a fresh message may sound.

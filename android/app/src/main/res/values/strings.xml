@@ -534,6 +534,7 @@
     <string name="roaming_off">Background use is off.</string>
     <string name="roaming_starting">Starting in the background.</string>
     <string name="roaming_on">Running in the background.</string>
+    <string name="roaming_paused">Paused until a radio or hub is connected.</string>
     <string name="roaming_on_hidden">Running, without a notification.</string>
     <string name="roaming_block_no_route">Connect a radio or scan a hub first.</string>
     <string name="roaming_block_permission">Allow Bluetooth to keep listening.</string>
@@ -640,6 +641,7 @@
     <string name="group_need_contacts">Add %1$s to your contacts first.</string>
     <string name="group_full">A group has at most 20 people.</string>
     <string name="group_cannot_send">This group cannot send now.</string>
+    <string name="group_waiting">Waiting for the group</string>
     <string name="group_cannot_reach">Cannot reach %1$s. Add them as a contact.</string>
     <string name="group_leave_first">Leave the group first. Then delete it.</string>
     <string name="group_key_not_sent">A group key did not reach %1$s.</string>

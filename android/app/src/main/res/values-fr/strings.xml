@@ -530,6 +530,7 @@
     <string name="roaming_off">Usage en arrière-plan désactivé.</string>
     <string name="roaming_starting">Démarrage en arrière-plan.</string>
     <string name="roaming_on">Actif en arrière-plan.</string>
+    <string name="roaming_paused">En pause jusqu’à une radio ou un relais.</string>
     <string name="roaming_on_hidden">Actif, sans notification.</string>
     <string name="roaming_block_no_route">Connectez d’abord une radio ou scannez un relais.</string>
     <string name="roaming_block_permission">Autorisez le Bluetooth pour rester à l’écoute.</string>
@@ -636,6 +637,7 @@
     <string name="group_need_contacts">Ajoutez d’abord %1$s à vos contacts.</string>
     <string name="group_full">Un groupe compte 20 personnes au plus.</string>
     <string name="group_cannot_send">Ce groupe ne peut pas envoyer.</string>
+    <string name="group_waiting">En attente du groupe</string>
     <string name="group_cannot_reach">Impossible de joindre %1$s. Ajoutez ce contact.</string>
     <string name="group_leave_first">Quittez d’abord le groupe, puis supprimez-le.</string>
     <string name="group_key_not_sent">Une clé de groupe n’a pas atteint %1$s.</string>

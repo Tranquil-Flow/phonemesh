@@ -24,6 +24,7 @@ import org.phonemesh.core.group.GroupShared
 import org.phonemesh.core.group.GroupStore
 import org.phonemesh.core.mail.Postman
 import org.phonemesh.core.wire.Body
+import org.phonemesh.core.DeliveryStatus
 import java.security.PrivateKey
 import java.security.interfaces.ECPublicKey
 
@@ -198,6 +199,57 @@ class GroupScreensTest {
         beaGroups.post.tick(2_400_000)
         toAwa(2_400_000)
         until { Views.tagged(conversation, "delivered:${mine.id}")?.let { Views.textOf(it) } == "Delivered to 1 of 1" }
+    }
+
+    // v0.1.3 code 5 (live Pixel 17 Dec 23:31; owner 18 Dec): a post made before the group could send became a bubble
+    // Failed at once. Now it waits ("Waiting for the group") and goes by itself once the group can send, in order.
+    @Test fun aPostBeforeTheGroupCanSendWaitsAndGoesByItselfInOrder() {
+        prepare()
+        val chatId = checkNotNull(TestCore.onMain { core.createGroup("Market", 0x2E7D32, Avatar.Letter, null, listOf(bea.account)) })
+        assertFalse(TestCore.onMain { core.groupView(chatId)!!.canSend })
+        TestCore.onMain { core.setDraft(chatId, "Too early"); core.send(chatId) }
+        TestCore.onMain { core.setDraft(chatId, "Still early"); core.send(chatId) }
+        val outs = { TestCore.onMain { core.history.messages(chatId).filter { it.direction == Direction.OUT } } }
+        assertEquals(listOf("Too early", "Still early"), outs().map { it.text })
+        assertTrue("both wait, none failed", outs().all { it.status == DeliveryStatus.QUEUED })
+        assertNull("the draft is used", TestCore.onMain { core.draft(chatId) })
+        val conversation = Views.launch<ConversationActivity>(ConversationActivity.intent(context, chatId))
+        val first = outs().first()
+        until { Views.tagged(conversation, "status_label:${first.id}")?.let { Views.textOf(it) } == context.getString(R.string.group_waiting) }
+        // The radio's own queue leaves them alone.
+        TestCore.onMain { core.sendQueued() }
+        assertTrue(outs().all { it.status == DeliveryStatus.QUEUED })
+        // Bea joins; once the admin's list is out both go by themselves, oldest first, each once.
+        toBea(2_000_000)
+        assertTrue(beaGroups.post.join(beaGroups.invites.values.single(), 2_000_000))
+        toAwa(2_000_000)
+        TestCore.onMain { core.groups.tick(System.currentTimeMillis() + GroupPost.ADMIN_BATCH_MS + 1); core.runPostman() }
+        until { TestCore.onMain { core.groupView(chatId)?.canSend } == true && outs().none { it.status == DeliveryStatus.QUEUED } }
+        assertTrue("none failed", outs().none { it.status == DeliveryStatus.FAILED })
+        val aired = TestCore.onMain { TestCore.radio.broadcasts.size }
+        TestCore.onMain { core.sendQueuedGroups() }
+        assertEquals("a second pass sends nothing again", 2, outs().size)
+        assertEquals("and airs nothing again", aired, TestCore.onMain { TestCore.radio.broadcasts.size })
+    }
+
+    // Review (GLM-5.3, 18 Dec): a post still waiting when its group ends fails visibly instead of waiting for ever, and a
+    // post written in an ended group is never queued.
+    @Test fun aWaitingPostFailsWhenItsGroupEnds() {
+        prepare()
+        val (chatId, group) = activeGroup()
+        assertTrue(beaGroups.post.leave(group, null, 2_400_000))
+        toAwa(2_400_000)
+        until(10_000) { TestCore.onMain { core.groupView(chatId)?.state } == GroupMember.State.ENDED }
+        val waiting = TestCore.onMain {
+            core.history.addOutgoing(chatId, "Too late", "en-US", System.currentTimeMillis(), null).also {
+                core.history.setStatus(it.id, DeliveryStatus.QUEUED)
+            }
+        }
+        TestCore.onMain { core.sendQueuedGroups() }
+        assertEquals(DeliveryStatus.FAILED, TestCore.onMain { core.history.messages(chatId).first { it.id == waiting.id }.status })
+        TestCore.onMain { core.setDraft(chatId, "After the end"); core.send(chatId) }
+        assertTrue("nothing waits in an ended group",
+            TestCore.onMain { core.history.messages(chatId).none { it.direction == Direction.OUT && it.status == DeliveryStatus.QUEUED } })
     }
 
     /** Awa's group with Bea in it, both on the first list, Bea active. Returns Awa's chat and the group id. */

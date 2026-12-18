@@ -153,17 +153,104 @@ class ListeningTest {
         assertEquals(stops, r.host.stops)
     }
 
-    @Test fun forgettingTheLastRouteStopsListeningAndItsRetries() {
+    // v0.1.3 code 5 (owner, 18 Dec 2026): losing the last route pauses listening; the wish stays and a new route resumes it.
+    @Test fun forgettingTheLastRoutePausesListeningAndANewRadioResumesIt() {
         val r = rig(hub = false, radio = true)
         enable(r)
         val stops = r.host.stops
         TestCore.onMain { core.disconnect() }
-        assertFalse(core.settings.hubRoaming)
+        assertTrue("the wish stays", core.settings.hubRoaming)
         assertFalse(core.roamingActive)
+        assertTrue(TestCore.onMain { core.listeningPaused() })
+        assertNull("no refusal, no note", core.roamingBlock)
         assertTrue("the service is stopped", r.host.stops > stops)
         val connects = TestCore.radio.connects.size
         TestCore.onMain { TestCore.radio.connected(false); timer("roamingRetryTick").run() }
-        assertEquals("no retry after the stop", connects, TestCore.radio.connects.size)
+        assertEquals("no retry while paused", connects, TestCore.radio.connects.size)
+        // A screen opening while paused keeps it paused, without a note.
+        val starts = r.host.starts.size
+        TestCore.onMain { core.resumeRoaming() }
+        assertEquals(starts, r.host.starts.size)
+        assertTrue(core.settings.hubRoaming)
+        // Connecting a radio again resumes listening by itself.
+        TestCore.onMain { core.connect(RADIO, "Kofi") }
+        assertEquals("one new start", starts + 1, r.host.starts.size)
+        assertTrue(TestCore.onMain { core.roamingAttach(r.host.starts.last()) })
+        assertTrue(core.roamingActive)
+        assertFalse(TestCore.onMain { core.listeningPaused() })
+    }
+
+    @Test fun forgettingTheHubWhenItWasTheLastRoutePausesAndScanningItAgainResumes() {
+        val r = rig(hub = true, radio = false)
+        enable(r)
+        TestCore.onMain { core.forgetHub() }
+        assertTrue(core.settings.hubRoaming)
+        assertTrue(TestCore.onMain { core.listeningPaused() })
+        val starts = r.host.starts.size
+        TestCore.onMain { core.useHub(card) }
+        assertEquals(starts + 1, r.host.starts.size)
+    }
+
+    @Test fun thePausedLineIsShownWhileTheWishWaitsForARoute() {
+        val r = rig(hub = false, radio = true)
+        enable(r)
+        TestCore.onMain { core.disconnect() }
+        val settings: SettingsActivity = Views.start(SettingsActivity::class.java)
+        activity = settings
+        assertEquals(words(R.string.roaming_paused), Views.textOf(Views.tagged(settings, "listening_state")!!))
+    }
+
+    // ---- After an app update or a phone restart (owner, 18 Dec 2026)
+
+    @Test fun aStandingWishComesBackAfterAnUpdateOrARestart() {
+        val r = rig(hub = false, radio = true)
+        enable(r)
+        for (action in listOf(android.content.Intent.ACTION_MY_PACKAGE_REPLACED, android.content.Intent.ACTION_BOOT_COMPLETED)) {
+            val again = newProcess()
+            TestCore.onMain { core.processExits = null }
+            TestCore.onMain { ListeningRestartReceiver().onReceive(inst.targetContext, android.content.Intent(action)) }
+            assertEquals("$action starts listening again", 1, again.starts.size)
+        }
+    }
+
+    @Test fun nothingStartsAfterARestartWithoutTheWishOrForAnotherBroadcast() {
+        rig(hub = false, radio = true)
+        val host = newProcess()
+        TestCore.onMain { ListeningRestartReceiver().onReceive(inst.targetContext, android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED)) }
+        assertTrue("never switched on: nothing starts", host.starts.isEmpty())
+        TestCore.onMain { core.settings.hubRoaming = true }
+        TestCore.onMain { ListeningRestartReceiver().onReceive(inst.targetContext, android.content.Intent("org.example.OTHER")) }
+        assertTrue("another broadcast starts nothing", host.starts.isEmpty())
+    }
+
+    @Test fun aPersonsStopIsKeptButTheUpdatesOwnKillIsNot() {
+        val r = rig(hub = false, radio = true)
+        enable(r)
+        val since = core.settings.listeningSince
+        // The person stopped the app after listening started: a restart keeps it off.
+        var host = newProcess()
+        TestCore.onMain { core.processExits = object : ProcessExits { override fun lastStoppedByPersonAt() = since + 60_000; override val updateKillLooksLikeStop = true } }
+        TestCore.onMain { core.resumeAfterRestart(updatedAt = since + 600_000) }
+        assertTrue(host.starts.isEmpty())
+        assertFalse(core.settings.hubRoaming)
+        // The update's own kill (recorded as a person's stop on some Android versions, within 30 s of the update) is not.
+        TestCore.onMain { core.settings.hubRoaming = true; core.settings.listeningSince = since }
+        host = newProcess()
+        TestCore.onMain { core.processExits = object : ProcessExits { override fun lastStoppedByPersonAt() = since + 600_010; override val updateKillLooksLikeStop = true } }
+        TestCore.onMain { core.resumeAfterRestart(updatedAt = since + 600_000) }
+        assertEquals(1, host.starts.size)
+    }
+
+    // Review (GLM-5.3, 18 Dec): where Android names an update's kill itself (14+), a stop near an update is the person's.
+    @Test fun whereAndroidNamesUpdateKillsAStopNearAnUpdateIsKept() {
+        val r = rig(hub = false, radio = true)
+        enable(r)
+        val since = core.settings.listeningSince
+        val host = newProcess()
+        TestCore.onMain { core.processExits = object : ProcessExits { override fun lastStoppedByPersonAt() = since + 600_010; override val updateKillLooksLikeStop = false } }
+        TestCore.onMain { core.resumeAfterRestart(updatedAt = since + 600_000) }
+        assertTrue(host.starts.isEmpty())
+        assertFalse(core.settings.hubRoaming)
     }
 
     @Test fun forgettingTheHubKeepsListeningWhileARadioIsSaved() {

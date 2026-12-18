@@ -4,6 +4,7 @@ import org.phonemesh.core.hub.HubCard
 import org.phonemesh.core.hub.HubClient
 import org.phonemesh.core.hub.HubDelivery
 import org.phonemesh.core.hub.HubRoutes
+import org.phonemesh.core.hub.HubWifiAsk
 import org.phonemesh.core.hub.HubWire
 import org.phonemesh.core.hub.MailPaths
 import org.phonemesh.core.mail.Postman
@@ -416,6 +417,8 @@ class AppCore private constructor(
     }
 
     fun connect(address: String, name: String) {
+        // Asked before the address is saved: afterwards there is a route and it no longer looks paused.
+        val wasPaused = listeningPaused()
         settings.radioAddress = address
         settings.radioName = name
         stopScan()
@@ -426,6 +429,8 @@ class AppCore private constructor(
         runCatching { radio.connect(address) }.onFailure { connectingAddress = null }
         // Nothing else reports the end of the wait, so the screens are told when it runs out.
         if (connectingAddress != null) main.postDelayed(connectExpired, connectWaitMs)
+        // A paused listening (its last route had gone) resumes with the new radio.
+        if (wasPaused) resumeRoaming()
         changed(Change.RADIO)
     }
 
@@ -439,13 +444,16 @@ class AppCore private constructor(
     fun isAttempting(address: String): Boolean = connectingAddress == address &&
         (pairing || SystemClock.elapsedRealtime() - connectingSince < connectWaitMs)
 
-    /** The user let the radio go: it is forgotten, so it does not reconnect by itself. Listening ends with its last route. */
+    /**
+     * The user let the radio go: it is forgotten, so it does not reconnect by itself. When it was listening's last route,
+     * listening pauses (the wish stays) and resumes by itself once a radio or hub is there again (owner, 18 Dec 2026).
+     */
     fun disconnect() {
         settings.radioAddress = null
         connectingAddress = null
         main.removeCallbacks(connectExpired)
         runCatching { radio.disconnect() }
-        if (settings.hubRoaming && roamingPrerequisite() == RoamingBlock.NO_ROUTE) stopRoaming()
+        if (settings.hubRoaming && roamingPrerequisite() == RoamingBlock.NO_ROUTE) pauseRoaming()
         changed(Change.RADIO)
     }
 
@@ -783,7 +791,7 @@ class AppCore private constructor(
     fun leaveGroup(chatId: Long, nextAdmin: String?): Boolean {
         val g = groupBytes(chatId) ?: return false
         val next = nextAdmin?.let { a -> AppMailStore.idOf(a) }
-        return groupAction { groups.leave(g, next, it) }
+        return groupAction { groups.leave(g, next, it) }.also { main.post { sendQueuedGroups() } }
     }
 
     /** New name, colour or picture ([photo] for a group photo), or the "New members see recent messages" setting. */
@@ -1191,6 +1199,14 @@ class AppCore private constructor(
         if (chat.kind == ChatKind.GROUP && !canPost()) { note(UiText(R.string.add_name_first)); return false }
         // A legacy chat must name a real radio node; an account id can never fall back to this route.
         if (chat.kind == ChatKind.DIRECT && !isLegacyNode(chat.address)) return false
+        // v0.1.3 code 5 (live 17 Dec; owner 18 Dec): a private group cannot send until its list exists (nobody joined
+        // yet, or the admin's minute of batching joins) or while a newer key waits for its list. Such a post used to be
+        // Failed at once; now it waits ("Waiting for the group") and goes by itself, in order, once the group can send.
+        // A later post never overtakes one still waiting in the same group.
+        // A group this phone left, was removed from, or that ended never queues: the post fails visibly as before.
+        val groupNow = if (chat.kind == ChatKind.PRIVATE_GROUP) groupView(chatId) else null
+        val groupWaits = chat.kind == ChatKind.PRIVATE_GROUP && groupNow?.gone != true &&
+            (groupNow?.canSend != true || queuedGroupPosts().any { it.chatId == chatId })
         if (playingId == DRAFT_PLAYBACK) stopPlayback()
         val message = history.addOutgoing(chatId, text, language, System.currentTimeMillis(), replyTarget(chatId)?.packetId)
         drafts.remove(chatId)
@@ -1199,10 +1215,41 @@ class AppCore private constructor(
         // Before any notification: observers read setup state from this flag while they render.
         settings.firstMessageSent = true
         if (chat.kind == ChatKind.PERSON) sendPerson(message.id, chat, text, language, message.replyTo)
-        else if (chat.kind == ChatKind.PRIVATE_GROUP) sendGroup(message.id, chat, listOf(Body.encode(personBody(text, language, message.replyTo)) to false))
+        else if (chat.kind == ChatKind.PRIVATE_GROUP) {
+            if (groupWaits) { history.setStatus(message.id, DeliveryStatus.QUEUED); main.post { sendQueuedGroups() } }
+            else sendGroup(message.id, chat, listOf(Body.encode(personBody(text, language, message.replyTo)) to false))
+        }
         else transmit(message.id, text, language, chat, message.replyTo)
         changed(Change.MESSAGES)
         return true
+    }
+
+    /** Group posts still waiting for their group to be able to send (QUEUED text in private groups), oldest first. */
+    private fun queuedGroupPosts(): List<Message> =
+        history.queued().filter { it.kind == MessageKind.TEXT && history.chat(it.chatId)?.kind == ChatKind.PRIVATE_GROUP }
+
+    /**
+     * Group posts made before their group could send go, oldest first, once it can (v0.1.3 code 5). Runs after every
+     * group change (a list or key arriving, the admin's batching tick). A group that still cannot send keeps all its
+     * posts waiting, so none overtakes another; each post is handed to the group engine at most once. A group that can
+     * never send again (left, removed, ended) turns its waiting posts Failed, so none waits for ever (review, 18 Dec).
+     */
+    internal fun sendQueuedGroups() {
+        if (account() == null) return
+        val blocked = HashSet<Long>()
+        var any = false
+        for (message in queuedGroupPosts()) {
+            if (message.chatId in blocked) continue
+            val chat = history.chat(message.chatId) ?: continue
+            val view = groupView(chat.id)
+            if (view != null && view.gone) { history.setStatus(message.id, DeliveryStatus.FAILED); any = true; continue }
+            if (view?.canSend != true) { blocked += chat.id; continue }
+            history.setStatus(message.id, DeliveryStatus.WAITING)
+            any = true
+            val body = Body.encode(personBody(message.text, message.language ?: currentLanguage().tag, message.replyTo))
+            if (!sendGroup(message.id, chat, listOf(body to false))) blocked += chat.id
+        }
+        if (any) changed(Change.MESSAGES)
     }
 
     /** Group bodies for message [messageId]: sealed, kept, then out by hub and radio; FAILED when the group cannot send now. */
@@ -1476,6 +1523,7 @@ class AppCore private constructor(
         mailOperation {
             if (postman.recoverIncoming(System.currentTimeMillis()).isNotEmpty()) changed(Change.MESSAGES)
             groups.tick(System.currentTimeMillis())
+            main.post { sendQueuedGroups() }
             pruneGroups(System.currentTimeMillis())
             materializePictures()
             val hubUp = hubWire() != null
@@ -1844,6 +1892,7 @@ class AppCore private constructor(
                     else {
                         val now = System.currentTimeMillis()
                         shown = groups.receive(item.packet, now) || postman.receive(item.packet, now) != null
+                        main.post { sendQueuedGroups() }
                     }
                 }
                 hubCursor.advance(pin, item.seq)
@@ -1895,21 +1944,27 @@ class AppCore private constructor(
 
     /** The hub QR was scanned in person (the only way a hub is trusted): keep it, forget the old hub, join now. */
     fun useHub(card: HubCard) {
+        // Asked before the card is saved: afterwards there is a route and it no longer looks paused.
+        val wasPaused = listeningPaused()
         settings.hubCard = card.encode()
+        settings.hubWifiAskPaused = null   // scanning a hub in person is an explicit ask (v0.1.4)
         hubReset()
         hubFailedAt.clear()
         hub?.leave()
         bluetoothHub?.leave()
         if (started > 0) hubOpen()
+        // A paused listening (its last route had gone) resumes with the new hub.
+        if (wasPaused) resumeRoaming()
     }
 
     /**
-     * Forgets the hub: both hub transports close and the saved card (with the Wi-Fi password) is erased. Listening ends
-     * too, unless a saved radio still gives it a route (v0.1.3 N3).
+     * Forgets the hub: both hub transports close and the saved card (with the Wi-Fi password) is erased. Unless a saved
+     * radio still gives listening a route, it pauses (the wish stays) until a radio or hub is there again (v0.1.3 code 5).
      */
     fun forgetHub() {
-        if (!settings.hubRoaming || settings.radioAddress == null) stopRoaming()
+        if (!settings.hubRoaming) stopRoaming() else if (settings.radioAddress == null) pauseRoaming()
         settings.hubCard = null
+        settings.hubWifiAskPaused = null
         hubReset()
         hubFailedAt.clear()
         main.removeCallbacks(hubPollTick)
@@ -1921,6 +1976,25 @@ class AppCore private constructor(
         changed(Change.DELIVERY)
         // What waited on the hub is offered to the radio now, from the same stored bytes.
         main.post { runPostman() }
+    }
+
+    /**
+     * v0.1.4 (Evi, 16 Dec, pick A). Android 10 shows a system "connect to device" dialog for each hub Wi-Fi request and
+     * 0.1.3 raised it again every minute while a screen was open, even with the hub out of reach ("No devices found").
+     * After the person cancels it, or it ends unanswered, the app no longer asks by itself for that hub; the Bluetooth
+     * hub way and reuse of an already-joined hub network go on silently. Local hub asks again ([askHubWifiAgain]).
+     */
+    internal fun hubWifiMayAsk(card: HubCard): Boolean = HubWifiAsk.mayAsk(settings.hubWifiAskPaused, card)
+
+    internal fun hubWifiDeclined(card: HubCard) {
+        settings.hubWifiAskPaused = HubWifiAsk.key(card)
+    }
+
+    /** The person opened Local hub: ask Android for the hub's Wi-Fi again, once, now. */
+    fun askHubWifiAgain() {
+        if (settings.hubWifiAskPaused == null) return
+        settings.hubWifiAskPaused = null
+        if (started > 0 || roamingActive) hubOpen()
     }
 
     /** Tries the saved hub's ways again (after a permission was granted); nothing is joined while no screen is open and roaming is off. */
@@ -1970,7 +2044,9 @@ class AppCore private constructor(
     // Every start, stop and late callback carries an epoch; turning it off, forgetting the last route and every failure
     // bump it, so a late callback cannot restore a stopped service. While it runs, the saved radio is kept past the last
     // screen's grace and asked for again every minute, and the saved hub's ways are held and reopened, with or without
-    // the other route. Nothing starts it by itself: no boot start, no sticky restart, no battery exemption.
+    // the other route. No sticky restart and no battery exemption. Since v0.1.3 code 5 (owner, 18 Dec 2026) a standing
+    // wish comes back after an app update or a phone restart (ListeningRestartReceiver), and losing the last route only
+    // pauses it until a radio or hub is there again.
 
     /** Why listening cannot start now, or null: a saved radio or hub, and the Bluetooth permissions both need. */
     fun roamingPrerequisite(): RoamingBlock? = when {
@@ -2027,6 +2103,38 @@ class AppCore private constructor(
         changed(Change.RADIO)
     }
 
+    /**
+     * The last route went (radio let go, hub forgotten): the service and its retries stop but the wish stays, with no
+     * note; the screens say it is paused. Connecting a radio or scanning a hub resumes it ([resumeRoaming]).
+     */
+    private fun pauseRoaming() {
+        roamingEpoch++
+        main.removeCallbacks(roamingStartLate)
+        main.removeCallbacks(roamingRetryTick)
+        roamingActive = false
+        roamingStarting = false
+        roamingBlock = null
+        noticeConnected = null
+        noticeShown = null
+        runCatching { roamingHost?.stop() }
+        if (started == 0) { leaveRadio(); hubClosed() }
+        changed(Change.RADIO)
+    }
+
+    /** Listening is wanted but waits for a route: no saved radio and no saved hub (v0.1.3 code 5). */
+    fun listeningPaused(): Boolean = settings.hubRoaming && !roamingActive && !roamingStarting &&
+        roamingPrerequisite() == RoamingBlock.NO_ROUTE
+
+    /**
+     * After an app update or a phone restart (ListeningRestartReceiver): a standing wish starts again, unless the person
+     * stopped the app since it last started. On Android 11-13 the update's own kill may be recorded as a person's stop:
+     * a stop within 30 s of [updatedAt] (the package's last update) is the update's, not the person's.
+     */
+    fun resumeAfterRestart(updatedAt: Long?) {
+        if (!settings.hubRoaming) return
+        resumeRoaming(updatedAt)
+    }
+
     /** What a starting service learns before it goes to the foreground. */
     fun roamingGate(epoch: Int): RoamingGate = when {
         epoch != roamingEpoch || !settings.hubRoaming || !roamingStarting -> RoamingGate.STALE
@@ -2066,12 +2174,16 @@ class AppCore private constructor(
      * is kept, the wish turns off and the person is told (v0.1.3 N3). While it runs, the opening screen lets its
      * notification catch up with Android's current permission (v0.1.3 N3b).
      */
-    fun resumeRoaming() {
+    fun resumeRoaming(updatedAt: Long? = null) {
         if (roamingActive) { refreshRoamingNotice(screenOpened = true); return }
         if (!settings.hubRoaming || roamingStarting) return
         val stopped = runCatching { processExits?.lastStoppedByPersonAt() }.getOrNull()
-        if (stopped != null && stopped > settings.listeningSince) { stopRoaming(RoamingBlock.STOPPED_BY_PERSON); return }
-        roamingPrerequisite()?.let { stopRoaming(it); return }
+        // Only Android 11-13 record an update's own kill as a person's stop; elsewhere a stop is always the person's.
+        val byUpdate = stopped != null && updatedAt != null && processExits?.updateKillLooksLikeStop == true &&
+            kotlin.math.abs(stopped - updatedAt) <= 30_000L
+        if (stopped != null && stopped > settings.listeningSince && !byUpdate) { stopRoaming(RoamingBlock.STOPPED_BY_PERSON); return }
+        // No route yet: stay paused with the wish kept (v0.1.3 code 5); a new radio or hub resumes it.
+        roamingPrerequisite()?.let { if (it == RoamingBlock.NO_ROUTE) { changed(Change.RADIO); return }; stopRoaming(it); return }
         startRoaming()
     }
 
@@ -2082,6 +2194,7 @@ class AppCore private constructor(
                 materializePictures()
                 flushGroups()
                 schedulePostman()
+                main.post { sendQueuedGroups() }
                 changed(Change.MESSAGES)
                 return@mailOperation
             }
@@ -2312,7 +2425,8 @@ class AppCore private constructor(
     fun sendQueued() {
         if (!mayTransmit() || draining != null || mailFlight != null) return
         // One at a time: the radio's Bluetooth queue holds three, and a fourth write is dropped without a word.
-        val message = history.queued().firstOrNull()
+        // Group posts waiting for their group are not the radio's: sendQueuedGroups sends them when the group can.
+        val message = history.queued().firstOrNull { !(it.kind == MessageKind.TEXT && history.chat(it.chatId)?.kind == ChatKind.PRIVATE_GROUP) }
         if (message != null) {
             val chat = history.chat(message.chatId)
             if (chat == null || (chat.kind == ChatKind.DIRECT && (!isLegacyNode(chat.address) || message.kind != MessageKind.TEXT))) {
@@ -3207,7 +3321,10 @@ class AppCore private constructor(
             if (historyName == HISTORY_DB) "phonemesh" else "test-core",
         ).also { core ->
             if (historyName == HISTORY_DB) {
-                core.hub = WifiHubLink(app)
+                core.hub = WifiHubLink(app).also { link ->
+                    link.askAllowed = { card -> core.hubWifiMayAsk(card) }
+                    link.onDeclined = { card -> core.hubWifiDeclined(card) }
+                }
                 core.bluetoothHub = BleHubLink(app)
                 core.roamingHost = SystemRoamingHost(app)
                 core.processExits = SystemProcessExits(app)

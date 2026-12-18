@@ -81,7 +81,10 @@ class WifiHubLinkTest {
             observers.add(callback)
             onObserve?.invoke(callback)
         }
-        override fun request(request: android.net.NetworkRequest, callback: ConnectivityManager.NetworkCallback) { requests++ }
+        val requested = mutableListOf<ConnectivityManager.NetworkCallback>()
+        override fun request(request: android.net.NetworkRequest, callback: ConnectivityManager.NetworkCallback) {
+            requests++; requested.add(callback)
+        }
         override fun unregister(callback: ConnectivityManager.NetworkCallback) { removed.add(callback) }
     }
     private fun fake(): FakeAccess {
@@ -119,6 +122,80 @@ class WifiHubLinkTest {
                 assertNull(link.wire())
             } finally { link.leave() }
         }
+    }
+    // v0.1.4 (Evi, 16 Dec, pick A): Cancel or "No devices found" ends Android's request with onUnavailable. The link
+    // reports that once for its own card; while asking is paused a join only reuses an already-joined network.
+    @Test fun anEndedRequestIsReportedAsDeclinedOnceForItsCard() {
+        val f = fake(); f.name = "Other"; val link = WifiHubLink(f)
+        val declined = mutableListOf<HubCard>()
+        link.onDeclined = { declined.add(it) }
+        try {
+            link.join(card) {}
+            org.junit.Assert.assertEquals(1, f.requests)
+            f.requested.single().onUnavailable()
+            org.junit.Assert.assertEquals(listOf(card), declined)
+            f.requested.single().onUnavailable()
+            org.junit.Assert.assertEquals("a repeated callback is not a second decline", 1, declined.size)
+        } finally { link.leave() }
+    }
+    @Test fun anUnavailableAfterLeaveOrALostJoinedNetworkIsNotADecline() {
+        val f = fake(); f.name = "Other"; val link = WifiHubLink(f)
+        val declined = mutableListOf<HubCard>()
+        link.onDeclined = { declined.add(it) }
+        try {
+            link.join(card) {}
+            link.leave()
+            f.requested.single().onUnavailable()
+            f.requested.single().onLost(f.n)
+            org.junit.Assert.assertEquals(emptyList<HubCard>(), declined)
+        } finally { link.leave() }
+    }
+    // v0.1.4 (live Fairphone 17 Dec 21:34): a lost requested hub network must not leave a dead request behind.
+    @Test fun aLostRequestedNetworkIsReleasedSoTheNextJoinAsksAgainWithoutADecline() {
+        for (published in listOf(false, true)) {
+            val f = fake(); f.name = "Other"; val link = WifiHubLink(f)
+            val declined = mutableListOf<HubCard>()
+            link.onDeclined = { declined.add(it) }
+            try {
+                link.join(card) {}
+                val cb = f.requested.single()
+                if (published) cb.onAvailable(f.n)
+                cb.onLost(f.n)
+                org.junit.Assert.assertTrue("the dead request is unregistered", cb in f.removed)
+                assertNull(link.wire())
+                link.join(card) {}
+                org.junit.Assert.assertEquals("the next join asks Android again", 2, f.requests)
+                cb.onLost(f.n)
+                org.junit.Assert.assertFalse("a late callback of the old request cannot retire the new one",
+                    f.requested.last() in f.removed)
+                org.junit.Assert.assertEquals(emptyList<HubCard>(), declined)
+            } finally { link.leave() }
+        }
+    }
+    @Test fun whilePausedAJoinNeverRequestsButStillReusesTheJoinedHubNetwork() {
+        val f = fake(); f.name = "Other"; val link = WifiHubLink(f); link.askAllowed = { false }
+        try {
+            link.join(card) {}; link.join(card) {}
+            org.junit.Assert.assertEquals(0, f.requests)
+            assertNull(link.wire())
+        } finally { link.leave() }
+        val g = fake(); val reused = WifiHubLink(g); reused.askAllowed = { false }
+        try {
+            reused.join(card) {}
+            org.junit.Assert.assertEquals(0, g.requests)
+            assertNotNull("an exact already-joined hub network needs no dialog", reused.wire())
+        } finally { reused.leave() }
+    }
+    @Test fun askingAgainRequestsAgainForTheSameCard() {
+        var allowed = false
+        val f = fake(); f.name = "Other"; val link = WifiHubLink(f); link.askAllowed = { allowed }
+        try {
+            link.join(card) {}
+            org.junit.Assert.assertEquals(0, f.requests)
+            allowed = true
+            link.join(card) {}
+            org.junit.Assert.assertEquals(1, f.requests)
+        } finally { link.leave() }
     }
     @Test fun deniedReadOrObserverRegistrationFallsBackWithoutPublishing() {
         for (read in listOf(true, false)) {

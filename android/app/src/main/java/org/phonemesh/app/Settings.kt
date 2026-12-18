@@ -102,6 +102,11 @@ class Settings(context: Context, name: String = PREFS) : RegionMemory {
         get() = prefs.getBoolean(HUB_ROAMING, false)
         set(value) { prefs.edit().putBoolean(HUB_ROAMING, value).apply() }
 
+    /** v0.1.4: [org.phonemesh.core.hub.HubWifiAsk.key] of a hub whose Wi-Fi request the person declined, or null. */
+    var hubWifiAskPaused: String?
+        get() = prefs.getString(HUB_WIFI_ASK_PAUSED, null)
+        set(value) { prefs.edit().putString(HUB_WIFI_ASK_PAUSED, value).apply() }
+
     /** v0.1.3 N3: when listening last started (wall clock), so an older stop the person made in Android is not reapplied. */
     var listeningSince: Long
         get() = prefs.getLong(LISTENING_SINCE, 0L)
@@ -195,6 +200,7 @@ class Settings(context: Context, name: String = PREFS) : RegionMemory {
         private const val ALERTED_CHATS = "alertedChats"
         private const val HUB_CARD = "hubCard"
         private const val HUB_ROAMING = "hubRoaming"
+        private const val HUB_WIFI_ASK_PAUSED = "hubWifiAskPaused"
         private const val LISTENING_SINCE = "listeningSince"
         private const val TIPS_SHOWN = "tipsShown"
         private const val TIP_SHOWINGS = "tipShowings"

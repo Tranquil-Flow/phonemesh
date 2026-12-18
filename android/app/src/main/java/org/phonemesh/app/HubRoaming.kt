@@ -89,6 +89,10 @@ interface ProcessExits {
      * the app), or null for any other end and wherever Android cannot say (before Android 11).
      */
     fun lastStoppedByPersonAt(): Long?
+
+    /** Android 11-13 record the kill of an app update as REASON_USER_REQUESTED; 14+ name it REASON_PACKAGE_UPDATED. */
+    val updateKillLooksLikeStop: Boolean
+        get() = Build.VERSION.SDK_INT in Build.VERSION_CODES.R..Build.VERSION_CODES.TIRAMISU
 }
 
 class SystemProcessExits(private val app: Context) : ProcessExits {
@@ -213,7 +217,8 @@ class HubRoamingService : Service() {
             )
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             val stop = PendingIntent.getService(context, 0, Intent(context, HubRoamingService::class.java).setAction(ACTION_STOP), flags)
-            val open = PendingIntent.getActivity(context, 1, Intent(context, HubActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+            // "Looking for new messages": a tap opens the messages (owner, 18 Dec 2026); Local hub is one tap from there.
+            val open = PendingIntent.getActivity(context, 1, Intent(context, ChatsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_radio_on)
                 .setContentTitle(words.getString(R.string.roaming_notification))

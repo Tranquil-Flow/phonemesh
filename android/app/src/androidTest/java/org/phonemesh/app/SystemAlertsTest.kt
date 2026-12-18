@@ -46,11 +46,15 @@ class SystemAlertsTest {
         assertTrue(PhoneAccess(context).alertPermissionMissing())
     }
 
-    @Test fun theAlertNamesNobodyAndStaysOffTheLockScreen() {
+    @Test fun theAlertNamesNobodyAndShowsOnlyItsGenericWordsOnTheLockScreen() {
         val one = host.build(Alert(41L, 1, fresh = true), words())
         assertEquals(SystemAlertHost.CHANNEL, one.channelId)
-        assertEquals(Notification.VISIBILITY_SECRET, one.visibility)
-        assertNull("no redacted copy either", one.publicVersion)
+        assertEquals(Notification.VISIBILITY_PRIVATE, one.visibility)
+        val public = checkNotNull(one.publicVersion) { "the lock screen gets its own copy" }
+        assertEquals("Nouveau message", public.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("Ouvrez l'application pour lire.", public.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertNull("no count on the lock screen", public.extras.get(Notification.EXTRA_SUB_TEXT))
+        assertEquals(0, public.number)
         assertEquals(Notification.CATEGORY_MESSAGE, one.category)
         assertTrue("tapping removes it", one.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals("Nouveau message", one.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
@@ -71,6 +75,19 @@ class SystemAlertsTest {
         assertEquals("Nouveaux messages", channel.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
         assertTrue(SystemAlertHost.CHANNEL != HubRoamingService.CHANNEL)
+    }
+
+    @Test fun tappingTheListeningNotificationOpensTheChatList() {
+        TestCore.install()
+        val chats = watch(ChatsActivity::class.java)
+        val hub = watch(HubActivity::class.java)
+        val intent = checkNotNull(HubRoamingService.build(context, words(), connected = true).contentIntent)
+        val options = if (Build.VERSION.SDK_INT >= 34) android.app.ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            .toBundle() else null
+        intent.send(context, 0, null, null, null, null, options)
+        opened += checkNotNull(inst.waitForMonitorWithTimeout(chats, 10_000)) { "the chat list did not open" }
+        assertEquals("not Local hub", 0, hub.hits)
     }
 
     private fun watch(type: Class<*>) = inst.addMonitor(type.name, null, false).also { monitors += it }

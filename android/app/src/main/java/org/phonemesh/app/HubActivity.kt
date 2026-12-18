@@ -157,6 +157,7 @@ class HubActivity : ScreenActivity() {
         roamingState.text = getString(when {
             core.roamingActive -> if (core.listeningHidden()) R.string.roaming_on_hidden else R.string.roaming_on
             core.roamingStarting -> R.string.roaming_starting
+            core.listeningPaused() -> R.string.roaming_paused
             block != null -> block.words
             else -> R.string.roaming_off
         })
@@ -221,6 +222,12 @@ class HubActivity : ScreenActivity() {
                 dialog.show()
                 dialog.findViewById<TextView>(android.R.id.message)?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.BODY_SP)
             }
+    }
+
+    /** v0.1.4: opening Local hub is the person's explicit ask for the hub's Wi-Fi after an earlier Cancel. */
+    override fun onScreenStart() {
+        super.onScreenStart()
+        core.askHubWifiAgain()
     }
 
     override fun onDestroy() {

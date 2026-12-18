@@ -92,6 +92,14 @@ class WifiHubLink internal constructor(private val access: Access) : HubLink {
     private var gatewayAddress: String? = null
     private var publishedGeneration = -1L
 
+    /**
+     * v0.1.3 code 5 (Evi, 16 Dec): whether this link may raise Android's Wi-Fi request (on Android 10 a system dialog) for
+     * [HubCard]. When false a join only reuses an already-joined hub network. AppCore sets it from the saved pause.
+     */
+    @Volatile var askAllowed: (HubCard) -> Boolean = { true }
+    /** Called once when Android ends this link's own current request unanswered: Cancel, "No devices found", timeout. */
+    @Volatile var onDeclined: (HubCard) -> Unit = {}
+
     override fun wire(): HubWire? = session.wire()
 
     @Synchronized override fun join(card: HubCard, changed: () -> Unit) {
@@ -99,7 +107,7 @@ class WifiHubLink internal constructor(private val access: Access) : HubLink {
         if (joined == card && callback != null) { changed(); return }
         leave()
         val gen = session.begin()
-        val next = reuse(card, gen, changed) ?: request(card, gen, changed)
+        val next = reuse(card, gen, changed) ?: if (askAllowed(card)) request(card, gen, changed) else null
         if (next != null) { joined = card; callback = next; if (session.wire() != null) changed() }
     }
 
@@ -128,6 +136,19 @@ class WifiHubLink internal constructor(private val access: Access) : HubLink {
         network = null
         // Not found, refused or cancelled: forget the request so the next foreground start asks again.
         if (n == null) { callback = null; joined = null }
+        changed()
+    }
+
+    /**
+     * v0.1.4 (live Fairphone, Android 10, 17 Dec 21:34): when the requested hub network is lost, Android no longer
+     * pursues that specifier request, yet keeping it registered made join() see "already joined" forever: no new
+     * ask, and Android kept the phone off its usual Wi-Fi. Release the request whether or not a client had been
+     * published, so the next foreground start or discovery tick asks again. A loss is not a decline.
+     */
+    @Synchronized private fun requestLost(gen: Long, n: Network, owner: ConnectivityManager.NetworkCallback,
+        changed: () -> Unit) {
+        if (callback !== owner) return          // a retired request's late callback
+        leave()
         changed()
     }
 
@@ -190,6 +211,13 @@ class WifiHubLink internal constructor(private val access: Access) : HubLink {
         }
     }
 
+    /** True only for the link's current request: a late or repeated callback is never a second decline. */
+    @Synchronized private fun unavailable(gen: Long, owner: ConnectivityManager.NetworkCallback, changed: () -> Unit): Boolean {
+        val current = callback === owner
+        gone(gen, null, changed)
+        return current
+    }
+
     @TargetApi(Build.VERSION_CODES.Q)
     @SuppressLint("MissingPermission") // CHANGE_NETWORK_STATE is declared; lint cannot see the manifest merge for requestNetwork
     private fun request(card: HubCard, gen: Long, changed: () -> Unit): ConnectivityManager.NetworkCallback? {
@@ -206,8 +234,8 @@ class WifiHubLink internal constructor(private val access: Access) : HubLink {
         val next = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) = arrive(gen, n, access.properties(n), card, changed)
             override fun onLinkPropertiesChanged(n: Network, properties: LinkProperties) = arrive(gen, n, properties, card, changed)
-            override fun onLost(n: Network) = gone(gen, n, changed)
-            override fun onUnavailable() = gone(gen, null, changed)
+            override fun onLost(n: Network) = requestLost(gen, n, this, changed)
+            override fun onUnavailable() { if (unavailable(gen, this, changed)) onDeclined(card) }
         }
         return try {
             access.request(request, next)

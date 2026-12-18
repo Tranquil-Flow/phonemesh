@@ -241,6 +241,7 @@ class SettingsActivity : ScreenActivity() {
         listeningState.text = getString(when {
             core.roamingActive -> if (core.listeningHidden()) R.string.roaming_on_hidden else R.string.roaming_on
             core.roamingStarting -> R.string.roaming_starting
+            core.listeningPaused() -> R.string.roaming_paused
             block != null -> block.words
             else -> R.string.roaming_off
         })

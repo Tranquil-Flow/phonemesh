@@ -32,22 +32,20 @@ instead of a long number. The app is in French and English.
 
 ## Status
 
-**Latest release: v0.1.1, released 2026-10-27.** Download the APK for your phone from the
-[v0.1.1 release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.1) and check
-its SHA-256 against `SHA256SUMS` there. The [release notes](docs/releases/v0.1.1.md) say
-what is new, what was tested and what was not.
+**Latest release: v0.1.2, released 2026-12-18.** Download the APK for your phone from the
+[v0.1.2 release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.2) and check
+its SHA-256 against `SHA256SUMS` there. It installs over v0.1.1 and keeps your contacts and chats.
+The [release notes](docs/releases/v0.1.2.md) say what is new, what was tested and what was not.
 
-v0.1.1 adds your own picture (a colour, an emoji, a letter or a small photo), the radio
+v0.1.1 added your own picture (a colour, an emoji, a letter or a small photo), the radio
 time a message will take, a recovery kit for your contacts, any emoji as a reaction, and
 fewer resends on a busy radio. It was checked on an emulator; v0.1.0 was tested on two
 phones and a small number of radios. It is not a finished product and makes no range,
 capacity or delivery guarantee.
 
-**The v0.1.2 production release is not signed or published.** The `v0.1.2` branch adds
-[private group chats](#private-groups), [saved chats](#saving-your-chats) and hub speech-pack updates.
-Release builds currently refuse the TEST update keys, so their Updates screen says
-"Updates are not set up in this version." The [candidate notes](docs/releases/v0.1.2.md)
-separate completed checks from owner signing and physical tests that remain.
+**v0.1.2** adds [private group chats](#private-groups), [saved chats](#saving-your-chats), speech-pack
+updates through a local hub (signed with the project owner's own update keys), and screenshots and screen
+recording on every screen. The [release notes](docs/releases/v0.1.2.md) list what was checked and what was not.
 
 **Try the v0.1.2 demo without a radio.** Download the laptop ZIP from the
 [demo pre-release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.2-demo.1),
@@ -61,9 +59,8 @@ microphone or sound and pins the ZIP's SHA-256.
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots-v012/group-dark.png"><img src="docs/screenshots-v012/group-light.png" width="180" alt="Private group conversation with a member receipt"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots-v012/saved-chats-dark.png"><img src="docs/screenshots-v012/saved-chats-light.png" width="180" alt="Saved chats kept apart from live conversations"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots-v012/updates-off-dark.png"><img src="docs/screenshots-v012/updates-off-light.png" width="180" alt="Updates are not set up without the owner's real update keys"></picture>
 </p>
-<p align="center"><sub>v0.1.2 emulator fixtures, in light and dark themes. The production update-key gate stays closed.</sub></p>
+<p align="center"><sub>v0.1.2 emulator fixtures, in light and dark themes.</sub></p>
 
 ## How it works
 
@@ -122,13 +119,13 @@ by side, or over a phone call for a contact added by link. No reading is needed.
 **Settings → Recovery kit** makes a recovery card (a QR code and twelve words) and a sealed
 copy of your contacts. On a new phone the kit lists your people again, and you add each
 one again: a new phone has a new account, so your safety pictures change. Without a kit,
-a lost phone means a new account that your contacts add again. In the v0.1.2 candidate the
+a lost phone means a new account that your contacts add again. Since v0.1.2 the
 kit can also [save your chats](#saving-your-chats). The
 [explainer](docs/how-it-works.md#accounts-and-contacts) covers keys and encryption.
 
 ### Saving your chats
 
-*New in the v0.1.2 candidate. v0.1.1 saves contacts only.*
+*New in v0.1.2. v0.1.1 saves contacts only.*
 
 **Settings → Recovery kit** now asks what to keep: **Contacts only** or **Contacts and chats**.
 Choose chats when you want your history to survive a lost or broken phone. Contacts only is
@@ -165,7 +162,7 @@ group that Kofi runs. Kofi has to add her to Market again.
 
 ## Private groups
 
-*New in the v0.1.2 candidate. v0.1.1 has the shared chat and one-to-one chats only.*
+*New in v0.1.2. v0.1.1 has the shared chat and one-to-one chats only.*
 
 A private group is a chat for up to 20 people that you choose, yourself included. The shared
 chat is open to everyone on your radio channel and is only as private as the channel key. A
@@ -421,9 +418,9 @@ See [Run a local hub](#run-a-local-hub).
     you tap **Download** (the button shows the size). It uses no mobile data. You can
     **Pause** and **Resume**. A new pack replaces the old one only after it checks out and
     opens; if anything fails the old pack stays. It needs the hub's Wi-Fi ("Join the hub
-    Wi-Fi first.") and a hub whose operator has brought a signed release. A build without the
-    project's real update keys says "Updates are not set up in this version." This branch
-    carries only test keys so far, and release builds refuse those.
+    Wi-Fi first.") and a hub whose operator has brought a release signed with the project's
+    update keys. A build without real update keys (a developer's own build) says "Updates are
+    not set up in this version."
 - **Read new messages aloud:** off by default.
 - **Share the app:** send the app and speech packs to another phone.
 - **Recovery kit:** make a recovery card and a sealed copy of your contacts, restore one, or
@@ -476,9 +473,8 @@ pictures.
 
 ## Coming next
 
-Private group chats, saved chats and signed speech-pack updates through the local hub were
-the plan for v0.1.2, and the candidate on this branch contains all three. After v0.1.2:
-**Ewe and Kabiyè**, for the pilot in Togo.
+Next is **v0.1.3**: message alerts and **Keep listening** for new messages while the app is
+closed, checked on two phones and radios. Then **Ewe and Kabiyè**, for the pilot in Togo.
 
 Planned for later: TalkBack support, quantum-safe keys, app updates through a hub (v0.1.2
 passes on speech packs only), and the radio settings profile that cuts automatic

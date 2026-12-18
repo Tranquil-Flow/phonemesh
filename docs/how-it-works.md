@@ -6,9 +6,7 @@ accounts, encryption, delivery, the local hub, and how a phone connects. The
 [README](../README.md) has the short version and setup steps; the
 [specifications](#further-reading) have every byte.
 
-This page follows the v0.1.2 candidate. The production release is not signed; the
-[demo pre-release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.2-demo.1)
-can be tried now. v0.1.1 remains the latest stable release.
+This page follows v0.1.3, the latest release.
 
 ## Who it is for, and the main constraint
 
@@ -109,7 +107,7 @@ See [Saving your chats](#saving-your-chats).
 
 ## Saving your chats
 
-*New in the v0.1.2 candidate. v0.1.1 saves contacts only.*
+*New in v0.1.2. v0.1.1 saves contacts only.*
 
 **Settings → Recovery kit** now asks what to keep: **Contacts only** or **Contacts and chats**.
 Choose chats when you want your history to survive a lost or broken phone. Contacts only is
@@ -147,7 +145,7 @@ group that Kofi runs. Kofi has to add her to Market again.
 
 ## Private groups
 
-*New in the v0.1.2 candidate. v0.1.1 has the shared chat and one-to-one chats only.*
+*New in v0.1.2. v0.1.1 has the shared chat and one-to-one chats only.*
 
 A private group is a chat for up to 20 people that you choose, yourself included. The shared
 chat is open to everyone on your radio channel and is only as private as the channel key. A
@@ -442,13 +440,14 @@ By default the app talks to the hub only while it is open. **Keep hub when app i
 turns on a background service with a silent notification, which uses more battery.
 **Forget this hub** removes it; using it again needs a new scan.
 
-### Listening while the app is closed (v0.1.3 development branch)
+### Listening while the app is closed
 
-On the v0.1.3 development branch that switch is **Keep listening when app is closed**, on the hub screen and in
-**Settings → Alerts**. It is one choice, off by default, and works with a connected radio, a saved hub, or both: a
-hub is no longer needed just to listen to your own radio. While it runs, the app keeps the radio and the hub after
-the last screen closes and asks for them again about once a minute if they go away. It needs no new permission and
-asks for no battery exemption. What happens in each case:
+Since v0.1.3 the switch is **Keep listening when app is closed**, on the hub screen and in **Settings → Alerts** (up to
+v0.1.2 it was **Keep hub when app is closed** and needed a hub). It is one choice, off by default, and works with a
+connected radio, a saved hub, or both: a hub is not needed just to listen to your own radio. While it runs, the app keeps
+the radio and the hub after the last screen closes and asks for them again about once a minute if they go away. It asks
+for no battery exemption. The only new permission, `RECEIVE_BOOT_COMPLETED`, is granted at install without asking. What
+happens in each case:
 
 | What happens | With listening on | With listening off |
 |---|---|---|
@@ -457,20 +456,21 @@ asks for no battery exemption. What happens in each case:
 | Android ends the app for memory or a crash | Stops; starts again when you next open the app | — |
 | **Stop** in Active apps, or **Force stop** | Stops; on Android 11 and later it stays off and the app says so when opened | — |
 | **Stop** in the notification, or the switch off | Stops at once, with its retries | — |
-| Phone restarted | Nothing starts by itself; starts again when you next open the app | — |
+| App updated, or phone restarted | Starts again by itself, without opening the app, unless you stopped it in Android | — |
 | Bluetooth permission removed | Android ends the app; when opened it says Bluetooth is needed | — |
 | Radio or hub out of reach, then back | Asked for again about once a minute | Reconnects when a screen opens |
+| Radio disconnected and no hub saved, or the last hub forgotten | Paused: "Paused until a radio or hub is connected." It starts again by itself when you connect a radio or scan a hub | — |
 
-Forgetting the radio or the hub keeps listening while the other is still saved; forgetting the last one stops it.
-On Android 13 and later the notification, with its **Stop**, shows only if the app may send notifications (the Alerts
-switch asks for that). Without it listening still runs, Android's Active apps list still shows it, and the hub screen
-and Settings say **Running, without a notification.** If you allow notifications later, the notification appears the
-next time you open the app. While neither the radio nor a hub that has answered is connected, the notification's
-second line says **Not connected. Trying again every minute.** If the phone
-restarts soon after a Force stop, Android may lose its record of that stop, so listening can start again when the app
-is next opened; turning the switch off in the app is kept either way.
-Listening does not promise immediate delivery, delivery before the phone is first unlocked, or delivery after a
-restart until the app is opened. Battery use and delays have not been measured on real phones yet.
+Forgetting the hub keeps listening by radio ("Hub forgotten. Still listening by radio."). Tapping the notification
+opens your chats. On Android 13 and later the notification, with its **Stop**, shows only if the app may send
+notifications; turning listening on asks for that. Without it listening still runs, Android's Active apps list still
+shows it, and the hub screen and Settings say **Running, without a notification.** If you allow notifications later,
+the notification appears the next time you open the app. While neither the radio nor a hub that has answered is
+connected, the notification's second line says **Not connected. Trying again every minute.** On Android 11–13 an app
+update can look like a Force stop to Android; a stop within 30 seconds of the update is treated as the update's, so
+listening still comes back.
+Listening does not promise immediate delivery or delivery before the phone is first unlocked after a restart. Battery
+use was measured only roughly: about 45–50 mA on average overnight on a Fairphone 3 (Android 10) with listening on.
 
 ### Updates from the hub
 
@@ -480,8 +480,7 @@ own Wi-Fi (never mobile data, Bluetooth or the radio) and checks it against the 
 is copied until you tap **Download** on that pack. You can **Pause** and **Resume**; what was copied is kept, and
 leaving the screen pauses. The finished file is checked against its signed hash before it replaces the old pack,
 and the old pack stays in use if anything fails. Each failure is written next to the pack it belongs to.
-The current production candidate refuses TEST roots and says updates are not set up. Demo/test
-updates do not establish that the owner's real signing keys work.
+Since v0.1.2 release builds carry the owner's update keys; they refuse TEST roots.
 
 ## Speech packs
 
@@ -510,17 +509,16 @@ used. Release builds accept only packs in that built-in catalog.
 - History is stored in the app's private storage under Android's file encryption, not in
   a separately encrypted database. Account and session keys are sealed by the Keystore.
 - There is no account server and no analytics library.
-- New-message alerts (v0.1.3 development branch) stay off until turned on in **Settings → Alerts**, which is the only
-  place the app asks for Android's notification permission. An alert says only "New message"; it names nobody, shows
-  no words or pictures and is hidden on the lock screen. None is shown for the chat already on screen. Alerts arrive
-  only while the app is open or listening (above); turning them on starts nothing in the background.
+- New-message alerts (v0.1.3) stay off until turned on in **Settings → Alerts**. An alert says only "New message" and
+  "Open the app to read."; it names nobody and shows no words or pictures, on the lock screen too. Tapping it opens the
+  chat. None is shown for the chat already on screen. Alerts arrive only while the app is open or listening (above);
+  turning them on starts nothing in the background.
 
 ## Limits of v0.1
 
 - TalkBack is not supported: recording can capture TalkBack's own speech, and the send
   status is not announced.
-- Private groups and saved chats are in the v0.1.2 candidate, not the stable v0.1.1 app.
-  Their trust and recovery limits are described above. Any-emoji reactions are already in v0.1.1.
+- Private groups and saved chats came in v0.1.2. Their trust and recovery limits are described above. Any-emoji reactions are already in v0.1.1.
 - Hub Wi-Fi must be WPA2-Personal (or open) for Android 10 phones.
 - A recovery kit restores contacts/history, not the original live account or group keys.
   Quantum-safe encryption is not included.

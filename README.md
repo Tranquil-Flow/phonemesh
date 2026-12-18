@@ -32,10 +32,15 @@ instead of a long number. The app is in French and English.
 
 ## Status
 
-**Latest release: v0.1.2, released 2026-12-18.** Download the APK for your phone from the
-[v0.1.2 release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.2) and check
-its SHA-256 against `SHA256SUMS` there. It installs over v0.1.1 and keeps your contacts and chats.
-The [release notes](docs/releases/v0.1.2.md) say what is new, what was tested and what was not.
+**Latest release: v0.1.3 (December 2026).** Download the APK for your phone from the
+[v0.1.3 release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.3) and check
+its SHA-256 against `SHA256SUMS` there. It installs over v0.1.2 and keeps your contacts and chats.
+The [release notes](docs/releases/v0.1.3.md) say what is new, what was tested and what was not.
+
+**v0.1.3** adds [message alerts and Keep listening](docs/how-it-works.md#listening-while-the-app-is-closed) for new
+messages while the app is closed (with a radio, a hub or both), text replies in old radio chats with people who use
+the stock Meshtastic app, and group admins who no longer need every member as a contact. It was checked on two
+phones and radios with development builds, and on an emulator.
 
 v0.1.1 added your own picture (a colour, an emoji, a letter or a small photo), the radio
 time a message will take, a recovery kit for your contacts, any emoji as a reaction, and
@@ -43,18 +48,16 @@ fewer resends on a busy radio. It was checked on an emulator; v0.1.0 was tested 
 phones and a small number of radios. It is not a finished product and makes no range,
 capacity or delivery guarantee.
 
-**v0.1.2** adds [private group chats](#private-groups), [saved chats](#saving-your-chats), speech-pack
+**v0.1.2** added [private group chats](#private-groups), [saved chats](#saving-your-chats), speech-pack
 updates through a local hub (signed with the project owner's own update keys), and screenshots and screen
 recording on every screen. The [release notes](docs/releases/v0.1.2.md) list what was checked and what was not.
 
-**Try the v0.1.2 demo without a radio.** Download the laptop ZIP from the
-[demo pre-release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.2-demo.1),
-unzip it and open **Start Phonemesh Demo.command** on a Mac. The ZIP carries its own demo
-APKs, including private groups and simulated hub pack updates; a bare launcher without those
-files still fetches the latest stable v0.1.1 demo. The [demo guide](docs/demo.md) has the steps
-and tested limits. Typing does not need a microphone. The release page also has a block to paste
-into an agent on your own computer, which sets the demo up for you; it starts without a
-microphone or sound and pins the ZIP's SHA-256.
+**Try the demo without a radio.** Download `phonemesh-0.1.3-demo-laptop.zip` from the
+[v0.1.3 release](https://github.com/Tranquil-Flow/phonemesh/releases/tag/v0.1.3), unzip it and open
+**Start Phonemesh Demo.command** on a Mac. The ZIP carries its own demo APKs, with simulated people (Kofi, Ama, Yaw),
+radio and hub. The [demo guide](docs/demo.md) has the steps and tested limits. Typing does not need a microphone. The
+release page also has a block to paste into an agent on your own computer, which sets the demo up for you; it starts
+without a microphone or sound and pins the ZIP's SHA-256.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots-v012/group-dark.png"><img src="docs/screenshots-v012/group-light.png" width="180" alt="Private group conversation with a member receipt"></picture>
@@ -189,9 +192,11 @@ chat session, together with the new member list. Messages are encrypted with the
 signed by their sender's own key for that group. Several joins and leaves within about a
 minute share one change.
 
-**Who must know whom.** Keys travel through private chat sessions, so an admin can change a
-group only while every other member is that admin's contact. Otherwise the app says "Add
-&lt;name&gt; to your contacts first." Ordinary members do not need to know each other: someone you
+**Who must know whom.** Keys travel through private chat sessions. Since v0.1.3 a change also
+reaches a member the admin has not added, by an envelope sealed to a key that member announced
+to the group, when that member runs v0.1.3 or later. A member still on v0.1.2 must be the
+admin's contact; otherwise the change does not start and the app says who cannot be reached and
+why. The last admin can hand the group to a member who is not their contact. Ordinary members do not need to know each other: someone you
 have not added shows under the name they chose, with "Not in your contacts", and
 **Add to my contacts** is in Group details.
 
@@ -414,7 +419,7 @@ See [Run a local hub](#run-a-local-hub).
 - **Show my code:** your QR code and link for adding someone.
 - **Local hub** (**Village hub** in v0.1.0): scan or forget a hub, see how messages are
   sent, and **Keep listening when app is closed** (**Keep hub when app is closed** up to
-  v0.1.2; on the v0.1.3 branch it is also in **Settings → Alerts**).
+  v0.1.2; since v0.1.3 it is also in **Settings → Alerts** and works with a radio alone).
   - **Updates** (v0.1.2): copies newer speech packs from the hub over its Wi-Fi, only after
     you tap **Download** (the button shows the size). It uses no mobile data. You can
     **Pause** and **Resume**. A new pack replaces the old one only after it checks out and
@@ -422,6 +427,9 @@ See [Run a local hub](#run-a-local-hub).
     Wi-Fi first.") and a hub whose operator has brought a release signed with the project's
     update keys. A build without real update keys (a developer's own build) says "Updates are
     not set up in this version."
+- **Alerts** (v0.1.3): **Alert me to new messages**, off by default. An alert says only "New
+  message"; it names nobody and shows no words, on the lock screen too. Alerts come only while
+  the app is open or listening. **Keep listening when app is closed** is here too.
 - **Read new messages aloud:** off by default.
 - **Share the app:** send the app and speech packs to another phone.
 - **Recovery kit:** make a recovery card and a sealed copy of your contacts, restore one, or
@@ -445,8 +453,8 @@ pictures.
   chats: restored chats are read-only history, you cannot reply in them, a saved private
   group is history only (you are not back in the group), and a copy is a picture of one
   moment. A phone keeps at most eight saved copies.
-- **Private groups (v0.1.2) hold 20 people at most.** An admin can change a group only while
-  every other member is that admin's contact. A change reaches members with a new key, and
+- **Private groups (v0.1.2) hold 20 people at most.** An admin reaches a member it has not
+  added only when that member runs v0.1.3 or later. A change reaches members with a new key, and
   several changes within about a minute share one. A phone still waiting for it says "Group
   change on its way. Sending paused." If two admins change a group at once, sending stops
   until an admin taps **Fix the group**.
@@ -475,8 +483,9 @@ pictures.
 
 ## Coming next
 
-Next is **v0.1.3**: message alerts and **Keep listening** for new messages while the app is
-closed, checked on two phones and radios. Then **Ewe and Kabiyè**, for the pilot in Togo.
+Next is **v0.1.4**: a local hub on a Windows laptop over Bluetooth, the late delivery receipt
+from a locked phone, and Help pictures for alerts and listening. Then **Ewe and Kabiyè**, for
+the pilot in Togo.
 
 Planned for later: TalkBack support, quantum-safe keys, app updates through a hub (v0.1.2
 passes on speech packs only), and the radio settings profile that cuts automatic

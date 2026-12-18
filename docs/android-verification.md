@@ -1,5 +1,23 @@
 # Android qualification record
 
+## Owner recording-enabled update, 2026-11-19
+
+The owner requested removal of screen-capture blocking from the normal app, including release.
+`ScreenActivity` no longer sets `FLAG_SECURE`; `SECURE_SCREENS=false` remains in every build
+for capture-harness compatibility. This supersedes the older secure-screen policy below.
+
+- Source: local delta on `7b9835d`; no commit, push, production tag or public release.
+- Release recording regression: intended assertion failure before the change; **5 release-flag tests passed** afterward.
+- Optimized release build and updated minified-debug instrumentation compilation passed. No fresh full-suite or every-screen instrumentation run is claimed.
+- Owner-test APK: **0.1.2 / code 3**, arm64-v8a, existing compatible development signing key;
+  SHA-256 `1a7981805e0795205081c70fb921d22aba023abe7015b30331059fd90b191428`.
+- Installed on Fairphone 3 and Pixel 8 Pro with `install -r`; independently pulled installed APKs matched that hash.
+  Both retained their original `firstInstallTime`; neither app was uninstalled or cleared.
+- Live Chats windows on both phones lacked `SECURE`. The Fairphone's four-second recording was visually confirmed to show the app.
+  Pixel playback/rendered-frame verification remains unclaimed: the initial capture was obscured by the notification shade and discarded;
+  later capture guards refused while the app did not hold window focus. Its installed-byte match and non-secure app-window check did pass.
+- Local artifacts and delivery receipts: `~/Downloads/phonemesh-recording-update/`.
+
 ## v0.1.2 production candidate, 2026-10-29
 
 **Software qualification, not a signed release.** The software source is

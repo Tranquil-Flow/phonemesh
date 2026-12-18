@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -15,7 +14,7 @@ import org.phonemesh.core.HowToScenes
 import org.phonemesh.core.Readiness
 
 /**
- * Every screen: the chosen language and appearance (not the phone's), FLAG_SECURE, insets, and
+ * Every screen: the chosen language and appearance (not the phone's), insets, and
  * AppCore observed between onStart and onStop. A screen whose language or appearance changed
  * while it was hidden recreates itself.
  */
@@ -50,7 +49,6 @@ abstract class ScreenActivity : Activity(), AppCore.Observer {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (BuildConfig.SECURE_SCREENS) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         palette = Palette(this)
         window.decorView.setBackgroundColor(palette.background)
     }

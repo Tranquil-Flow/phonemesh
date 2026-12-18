@@ -2,9 +2,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-// Test-only screenshot build: `-Pphonemesh.screenshots=true` drops FLAG_SECURE from debug builds so
-// ScreenshotTour can capture the screens. Release always keeps it (ReleaseFlagsTest).
-val screenshotBuild = project.findProperty("phonemesh.screenshots") == "true"
+// Screenshots and screen recordings are allowed in every build (owner request).
+// SECURE_SCREENS remains false for the screenshot/instrumentation harness.
 // Test-only: -Pphonemesh.fakeCountry=US makes a debug build guess that country (real-radio Change and helper tests).
 // Release always uses the phone's own country (ReleaseFlagsTest).
 val fakeCountry = (project.findProperty("phonemesh.fakeCountry") as String?).orEmpty()
@@ -46,7 +45,7 @@ android {
         buildConfigField("boolean", "ALLOW_UNKNOWN_PACKS", "false")
         // Hub updates under TEST roots (keys anyone can compute) are for debug, minifiedDebug and demo builds only; release refuses them (U7-1).
         buildConfigField("boolean", "ALLOW_TEST_ROOTS", "false")
-        buildConfigField("boolean", "SECURE_SCREENS", "true")
+        buildConfigField("boolean", "SECURE_SCREENS", "false")
         buildConfigField("boolean", "PICTURES", picturesBuild.toString())
         buildConfigField("String", "FAKE_COUNTRY", "\"\"")
         buildConfigField("String", "PACK_BASE_URL", "\"${packBaseUrl ?: publishedPackBaseUrl}\"")
@@ -67,7 +66,7 @@ android {
         debug {
             buildConfigField("boolean", "ALLOW_UNKNOWN_PACKS", "true")
             buildConfigField("boolean", "ALLOW_TEST_ROOTS", "true")
-            buildConfigField("boolean", "SECURE_SCREENS", (!screenshotBuild).toString())
+            buildConfigField("boolean", "SECURE_SCREENS", "false")
             buildConfigField("String", "FAKE_COUNTRY", "\"$fakeCountry\"")
             buildConfigField("String", "PACK_BASE_URL", "\"${packBaseUrl ?: emulatorPackBaseUrl}\"")
             buildConfigField("boolean", "T1_PROBE", t1Probe.toString())

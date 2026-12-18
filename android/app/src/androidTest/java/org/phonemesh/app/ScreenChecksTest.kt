@@ -199,13 +199,12 @@ class ScreenChecksTest {
         }
     }
 
-    @Test fun everyScreenIsSecure() {
-        assumeTrue("the screenshot build has no FLAG_SECURE", BuildConfig.SECURE_SCREENS)
+    @Test fun everyScreenCanBeRecorded() {
         for ((name, state) in ScreenStates.all + ScreenStates.dark) {
             activity = state()
             val shown = activity!!
             val flags = TestCore.onMain { shown.window.attributes.flags }
-            assertTrue("$name lacks FLAG_SECURE", flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+            assertEquals("$name must allow screen recording", 0, flags and WindowManager.LayoutParams.FLAG_SECURE)
             ScreenStates.finish(activity)
             activity = null
         }

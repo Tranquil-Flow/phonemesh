@@ -1,5 +1,31 @@
 # Android qualification record
 
+## v0.1.3 release, 18–19 Dec 2026
+
+Release line: the v0.1.3 group work (`b1c4e1e`), merged with published v0.1.2 (`f7780b3`), the phone-session fixes
+(0.1.3, code 5), the Help pictures for alerts and listening, and the release docs. Runs on `git archive` of each named
+commit, offline Gradle 8.13, JDK 17, emulator API 35 (read-only image, emulator only).
+
+- **Code gate** (`scripts/check.sh` set) on `67cba60`: Python **337** passed; JUnit core **1,003**, hub **185**,
+  radio-ble **112**, app debug **132**, release **139**, demo **166**; 0 failures, 0 skipped; lint, network boundary,
+  demo and hub builds OK. Repeated on the release commit before the release build.
+- **Size.** Unsigned arm64 16,827,236 B (ceiling 16,843,620 B); armv7 14,817,542 B (ceiling 14,821,000 B). Signed
+  ceilings 17,077,503 B / 15,070,477 B (signed v0.1.2 + 256 KiB).
+- **Emulator, broad** on `be4fe2d`: 77 instrumentation classes, 991 tests; 71 classes passed outright, crash buffer
+  empty. Left out, as for v0.1.2: classes that need real speech, GPU models, device measurement or a pack server
+  (DeviceMeasurement, DeviceSpeech, NativeSpeech, SpeechComparison, PictureGpuModelsCheck, PackEquivalence,
+  PackDownload).
+- **Emulator, re-runs.** The clipboard, language-timing and two screenshot classes failed only while Android's
+  "System UI isn't responding" dialog covered the emulator; with that dialog answered **Wait** before each class they
+  passed on `67cba60`, with Help, how-to pictures, accessibility and all 60 screen checks (9 of 11 classes, 222 tests).
+  `RadioActivityTest.oneTapIsEnoughWhileTheRadioIsBeingPaired` used a 100 ms connect wait that the tap itself
+  outran on the emulator (passed on v0.1.2); with a 1 s wait it passed 3 runs of 3 on `4c9c7d0`, as did
+  `HelpActivityTest` and `HowToViewTest`.
+- **Known emulator limit.** `PictureLooksTest.theOneTimeTrialSaysHowFarItIsThenNeverRunsAgain` runs past the 30-minute
+  harness limit on the emulator's software graphics, on v0.1.2 (`f7780b3`) as on v0.1.3. Not a release blocker; the
+  picture trial is run on real phones.
+- **Phones** (development-signed 0.1.3 builds, 16–18 Dec): see the release notes.
+
 ## v0.1.3 card 3: handover to a non-contact and the listening permission, 2026-12-02 — built, verifier runs pending
 
 **Builder record only.** Under the card's verifier-only placement the ordinary verifier owns every Gradle and emulator

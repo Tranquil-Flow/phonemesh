@@ -71,13 +71,15 @@ class RadioActivityTest {
 
     @Test fun oneTapIsEnoughWhileTheRadioIsBeingPaired() {
         TestCore.install(connected = false)
-        TestCore.onMain { TestCore.core.connectWaitMs = 100 }
+        // The wait must outlast the tap's own work on a slow emulator (100 ms did not), yet end well inside the sleep,
+        // so the sleep still proves that pairing, not the wait, keeps the radio "connecting".
+        TestCore.onMain { TestCore.core.connectWaitMs = 1_000 }
         activity = Views.start(RadioActivity::class.java)
         TestCore.onMain { TestCore.radio.found("AA:BB:CC:DD:EE:01", "Kofi", -60) }
         inst.waitForIdleSync()
         Views.clickRow(activity!!, "radio:AA:BB:CC:DD:EE:01")
         TestCore.onMain { TestCore.radio.pairing(true) }
-        Thread.sleep(500)
+        Thread.sleep(2_000)
         inst.waitForIdleSync()
         assertNotNull("still shown as connecting while the code is typed", Views.tagged(activity!!, "connecting"))
         assertFalse(activity!!.isFinishing)

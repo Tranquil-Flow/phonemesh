@@ -211,12 +211,12 @@ object HowToDrawings {
             c.save()
             c.translate(0f, v["banner.dy"])
             k.fade(v["banner"]) {
-                k.rect(c, 40f, 46f, 104f, 24f, 7f, HowToKit.C.WHITE, stroke = 1.6f)
+                k.rect(c, 40f, 46f, 128f, 24f, 7f, HowToKit.C.WHITE, stroke = 1.6f)
                 k.icon(c, R.drawable.ic_chat, 53f, 58f, 11f, HowToKit.C.GREEN)
                 k.fitted(c, k.words.newMessage, 63f, 62f, 10f, 76f, align = Paint.Align.LEFT)
             }
             c.restore()
-            k.finger(c, 100f, 58f, v["finger.dx"], v["finger.dy"])
+            k.finger(c, 154f, 62f, v["finger.dx"], v["finger.dy"])
         },
         "keep" to { c, k, v ->
             bigPhone(c, k, 30f, 8f, k.mix(HowToKit.C.PHONE, HowToKit.C.SCREEN, v["lit"]))
@@ -234,7 +234,7 @@ object HowToDrawings {
                 k.icon(c, R.drawable.ic_chat, 136f, 60f, 10f)
             }
             c.restore()
-            k.ok(c, 84f, 20f, v["ok"])
+            k.ok(c, 92f, 22f, v["ok"])
         },
         "paused" to { c, k, v ->
             bigPhone(c, k, 30f, 8f, HowToKit.C.SCREEN)

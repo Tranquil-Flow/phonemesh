@@ -484,7 +484,7 @@ pictures.
 ## Coming next
 
 Next is **v0.1.4**: a local hub on a Windows laptop over Bluetooth, the late delivery receipt
-from a locked phone, and Help pictures for alerts and listening. Then **Ewe and Kabiyè**, for
+from a locked phone. Then **Ewe and Kabiyè**, for
 the pilot in Togo.
 
 Planned for later: TalkBack support, quantum-safe keys, app updates through a hub (v0.1.2
